@@ -4,11 +4,11 @@ An interview-oriented Java logging library for multiple microservices. Phase 1 b
 
 ## Current milestone
 
-Phase 1.2 — immutable log events and an initial synchronous logger with level filtering.
+Phase 1.3 — console and file appenders, plus independently interchangeable plain-text and JSON formatters.
 
 - Java 17 and Gradle multi-project build
-- `logging-api`: public `Logger`, `LogLevel`, immutable `LogEvent` and `ExceptionDetails`
-- `logging-core`: `SynchronousLogger`, depending only on `logging-api` and the JDK
+- `logging-api`: public `Logger`, `LogLevel`, immutable `LogEvent` and `ExceptionDetails`, `Appender` and `LogFormatter` contracts
+- `logging-core`: `SynchronousLogger`, `ConsoleAppender`, `FileAppender`, `PlainTextFormatter` and `JsonFormatter`, depending only on `logging-api` and the JDK
 - JUnit 5 for tests only; no SLF4J, Log4j, or Logback in Phase 1
 
 ## Build and test
@@ -27,7 +27,7 @@ Git Bash / Linux / macOS:
 ./gradlew clean build
 ```
 
-Run the demonstration: `./gradlew :logging-core:demo` (or `.\\gradlew.bat :logging-core:demo` in Windows PowerShell). DEBUG is filtered; INFO, WARN and ERROR are emitted to the example callback.
+Run the demonstration: `./gradlew :logging-core:demo` (or `.\gradlew.bat :logging-core:demo` in Windows PowerShell). DEBUG is filtered; INFO, WARN and ERROR appear on the console as plain text and in `logging-core/build/demo-logs/policy-service.jsonl` as newline-delimited JSON. The file is appended to on each demo run.
 
 API tests only: `./gradlew :logging-api:test` (or `.\gradlew.bat :logging-api:test` on Windows).
 The reports are under each module’s `build/reports/tests/test/index.html`.
@@ -41,6 +41,6 @@ Inspect the API's runtime dependency graph:
 
 ## Learning guide
 
-Start with [Requirements](docs/01-requirements.md), then [Architecture](docs/02-architecture.md), [Roadmap](docs/03-roadmap.md), [Step 1.1 walkthrough](docs/04-phase-1.1-foundation.md), and [Step 1.2 walkthrough and interview questions](docs/05-phase-1.2-log-event.md).
+Start with [Requirements](docs/01-requirements.md), then [Architecture](docs/02-architecture.md), [Roadmap](docs/03-roadmap.md), [Step 1.1 walkthrough](docs/04-phase-1.1-foundation.md), and [Step 1.2 walkthrough](docs/05-phase-1.2-log-event.md), and [Step 1.3 walkthrough and interview questions](docs/06-phase-1.3-appenders-formatters.md).
 
 Each later step will extend the source code and knowledge base. No production logging or audit-delivery guarantees are claimed at this milestone.

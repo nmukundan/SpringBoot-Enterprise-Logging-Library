@@ -5,8 +5,9 @@ dependencies {
 // Run the educational example without adding a demo class to the library JAR.
 tasks.register('demo', JavaExec) {
     group = 'application'
-    description = 'Demonstrate synchronous logging and level filtering.'
+    description = 'Demonstrate synchronous logging, filtering and console/file appenders.'
     classpath = sourceSets.test.runtimeClasspath
+    workingDir = project.projectDir
     mainClass = 'com.enterprise.logging.core.LoggingDemo'
     javaLauncher = javaToolchains.launcherFor {
         languageVersion = JavaLanguageVersion.of(17)
