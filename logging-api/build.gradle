@@ -1,0 +1,2 @@
+// Java library plugin and test configuration inherited from the root build.
+// Public logging contracts; no external runtime dependencies.

@@ -1,0 +1,5 @@
+dependencies {
+    api project(':logging-api')
+}
+
+// The Core Java logging implementation will be developed in later Phase 1 steps.

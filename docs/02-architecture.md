@@ -1,0 +1,77 @@
+# 02 — Proposed architecture
+
+## High-level design
+
+Each microservice links the logging library and owns its own logger infrastructure. Collecting output is an external responsibility; applications need not call a centralized logging HTTP endpoint.
+
+```mermaid
+flowchart TD
+  P[Policy service] --> PL[Library instance in policy process]
+  C[Claims service] --> CL[Library instance in claims process]
+  PL --> PS[JSON stdout]
+  CL --> CS[JSON stdout]
+  PS --> LC[Container log collector]
+  CS --> LC
+  LC --> SI[Splunk / Elasticsearch]
+```
+
+## Planned pipeline inside one service instance
+
+```mermaid
+flowchart TD
+    A[Application thread] --> B[Logger facade]
+    B --> F{Level enabled?}
+    F -->|No| X[Return]
+    F -->|Yes| E[Snapshot immutable event and MDC]
+    E --> M[Allowlist and mask sensitive data]
+    M --> Q{Bounded queue}
+    Q -->|Accepted| W[Background dispatcher]
+    Q -->|Full| O[Overflow policy and metrics]
+    W --> T[Formatter]
+    T --> S[Appender: console or file]
+    S --> H[File rotation or external collector]
+```
+
+All of these boxes are a proposed design, not functionality already delivered by Step 1.1. Filtering, event capture, and redaction occur on producer side before an event is enqueued. Formatting and sink I/O run on the worker in the asynchronous variant. Masking may incur CPU cost and needs limits and measurement.
+
+## Planned low-level design
+
+| Type | Responsibility |
+|---|---|
+| Logger | Public interface/facade (implemented in 1.1 as a contract) |
+| LogLevel | Severity order (implemented in 1.1) |
+| LogEvent | Immutable, bounded snapshot of time, severity, message, metadata and exception details |
+| LoggerFactory | Resolve and reuse logger instances |
+| LoggingConfiguration | Immutable configuration snapshot or atomic runtime level access |
+| CustomMDC | Thread-local context and defensive snapshot |
+| SensitiveDataMasker | Apply allowlist and redact configured patterns |
+| LogFormatter | Strategy for JSON / plain text |
+| Appender | Strategy for output destination |
+| ConsoleAppender / FileAppender | Implement destination-specific I/O |
+| AsyncLogger / LogDispatcher | Produce and consume events through bounded queue |
+| OverflowPolicy | Explicit behavior when queue is full |
+| LoggingMetrics | Thread-safe health counters |
+| LoggingRuntime | Own dispatch lifecycle and close resources |
+
+Concurrency contract: multiple application threads may log concurrently. Capture the MDC and caller thread name on the original thread. On executor/reactive boundaries explicitly propagate and restore context, and remove request-specific state when processing ends. Never rely on the dispatcher thread's ThreadLocal for request metadata.
+
+## Design patterns
+
+- Facade: `Logger` hides I/O and queue details.
+- Strategy: pluggable appenders, formatters and overflow policies.
+- Factory: named loggers are obtained from a configured runtime.
+- Producer-consumer: bounded handoff between application and dispatcher.
+- Singleton-like lifecycle: one managed runtime per configured application, rather than one global singleton across distributed processes.
+- Adapter: Phase 2 integrates existing logging frameworks without replacing the independent Core Java implementation.
+
+## Module boundary
+
+```mermaid
+flowchart LR
+    Consumer --> API[logging-api]
+    Consumer -. configuration .-> Core[logging-core]
+    Core --> API
+    Core --> JDK[Java standard library]
+```
+
+The core module depends on the API, not the reverse. Phase 2 introduces separate modules for integration and sample services. No runtime SLF4J/Log4j/Logback dependency is needed for either Phase 1 module.

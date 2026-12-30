@@ -1,0 +1,32 @@
+# 03 — Agreed roadmap
+
+## Phase 1 — Core Java implementation
+
+- [x] 1.1 — Gradle foundation, requirements, architecture and initial API contracts (implemented in this change; CI verification required).
+- [ ] 1.2 — Immutable LogEvent, level filtering and first concrete logger.
+- [ ] 1.3 — Console/file appenders, plain-text/JSON formatters.
+- [ ] 1.4 — Factory, Strategy, Facade and managed shared runtime patterns.
+- [ ] 1.5 — Custom MDC using ThreadLocal; context cleanup and propagation.
+- [ ] 1.6 — Asynchronous producer-consumer logging.
+- [ ] 1.7 — Bounded queue, backpressure, overflow policies and counters.
+- [ ] 1.8 — Secure data masking and exception logging.
+- [ ] 1.9 — File rotation and dynamic logging configuration.
+- [ ] 1.10 — Failure isolation and graceful shutdown.
+- [ ] 1.11 — Thread safety, concurrency, performance and overload testing.
+- [ ] 1.12 — Publish reusable JAR and demonstrate consumption.
+
+## Phase 2 — Production-style Spring Boot integration
+
+- [ ] 2.1 — SLF4J and Logback integration.
+- [ ] 2.2 — Custom Spring Boot Starter.
+- [ ] 2.3 — Spring Boot auto-configuration.
+- [ ] 2.4 — Integrate Policy Service and Claims Service.
+- [ ] 2.5 — Correlation IDs, distributed tracing and OpenTelemetry.
+- [ ] 2.6 — Micrometer and Actuator metrics.
+- [ ] 2.7 — Centralized logging with Splunk or Elasticsearch.
+- [ ] 2.8 — Docker and Kubernetes.
+- [ ] 2.9 — Integration, performance and failure tests.
+
+## Phase 3 — Knowledge base and interview preparation
+
+Maintain requirements, diagrams, API design, examples, trade-offs and interview Q&A in docs at every milestone. At completion, consolidate the full architecture, design patterns, concurrency behavior, testing evidence, production considerations, and troubleshooting guide. No essential topic from the agreed plan will be skipped.
