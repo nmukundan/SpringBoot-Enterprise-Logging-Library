@@ -32,7 +32,7 @@ flowchart TD
     S --> H[File rotation or external collector]
 ```
 
-All of these boxes are a proposed design, not functionality already delivered by Step 1.1. Filtering, event capture, and redaction occur on producer side before an event is enqueued. Formatting and sink I/O run on the worker in the asynchronous variant. Masking may incur CPU cost and needs limits and measurement.
+This diagram shows the planned end state. Step 1.2 implements the logger facade, level filtering, immutable event capture (without MDC yet) and synchronous delivery to a simple callback. Queueing, masking and dedicated appenders remain later steps. Filtering, event capture, and redaction occur on producer side before an event is enqueued. Formatting and sink I/O run on the worker in the asynchronous variant. Masking may incur CPU cost and needs limits and measurement.
 
 ## Planned low-level design
 
@@ -40,7 +40,8 @@ All of these boxes are a proposed design, not functionality already delivered by
 |---|---|
 | Logger | Public interface/facade (implemented in 1.1 as a contract) |
 | LogLevel | Severity order (implemented in 1.1) |
-| LogEvent | Immutable, bounded snapshot of time, severity, message, metadata and exception details |
+| LogEvent | Immutable snapshot of time, severity, message, metadata and basic exception details (implemented in 1.2); size limits follow |
+| SynchronousLogger | Concrete logger with fixed threshold and synchronous event delivery (implemented in 1.2) |
 | LoggerFactory | Resolve and reuse logger instances |
 | LoggingConfiguration | Immutable configuration snapshot or atomic runtime level access |
 | CustomMDC | Thread-local context and defensive snapshot |

@@ -2,8 +2,8 @@
 
 ## Phase 1 — Core Java implementation
 
-- [x] 1.1 — Gradle foundation, requirements, architecture and initial API contracts (implemented in this change; CI verification required).
-- [ ] 1.2 — Immutable LogEvent, level filtering and first concrete logger.
+- [x] 1.1 — Gradle foundation, requirements, architecture and initial API contracts (merged; build confirmed by user).
+- [x] 1.2 — Immutable LogEvent, level filtering and first concrete logger (implemented in this change; CI verification required).
 - [ ] 1.3 — Console/file appenders, plain-text/JSON formatters.
 - [ ] 1.4 — Factory, Strategy, Facade and managed shared runtime patterns.
 - [ ] 1.5 — Custom MDC using ThreadLocal; context cleanup and propagation.
