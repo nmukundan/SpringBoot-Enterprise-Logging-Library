@@ -24,3 +24,14 @@ tasks.register('asyncDemo', JavaExec) {
         languageVersion = JavaLanguageVersion.of(17)
     }
 }
+
+tasks.register('overflowDemo', JavaExec) {
+    group = 'application'
+    description = 'Demonstrate bounded queue saturation and backpressure policies.'
+    classpath = sourceSets.test.runtimeClasspath
+    workingDir = project.projectDir
+    mainClass = 'com.enterprise.logging.core.OverflowDemo'
+    javaLauncher = javaToolchains.launcherFor {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+}
