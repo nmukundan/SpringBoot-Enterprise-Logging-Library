@@ -2,4 +2,13 @@ dependencies {
     api project(':logging-api')
 }
 
-// The Core Java logging implementation will be developed in later Phase 1 steps.
+// Run the educational example without adding a demo class to the library JAR.
+tasks.register('demo', JavaExec) {
+    group = 'application'
+    description = 'Demonstrate synchronous logging and level filtering.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.enterprise.logging.core.LoggingDemo'
+    javaLauncher = javaToolchains.launcherFor {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+}
