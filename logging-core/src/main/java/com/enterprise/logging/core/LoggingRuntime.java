@@ -2,6 +2,7 @@ package com.enterprise.logging.core;
 
 import com.enterprise.logging.api.Appender;
 import com.enterprise.logging.api.Logger;
+import com.enterprise.logging.api.LogLevel;
 import com.enterprise.logging.core.appender.CompositeAppender;
 
 import java.time.Clock;
@@ -20,6 +21,7 @@ public final class LoggingRuntime implements AutoCloseable {
     private final CompositeAppender destinations;
     private final LogDispatcher dispatcher;
     private final LoggerFactory loggerFactory;
+    private final LogLevelController levels;
 
     public LoggingRuntime(LoggingConfiguration configuration, List<? extends Appender> appenders) {
         this(configuration, appenders, Clock.systemUTC());
@@ -60,16 +62,17 @@ public final class LoggingRuntime implements AutoCloseable {
                            Clock clock, AsyncLoggingConfiguration asyncConfiguration) {
         Objects.requireNonNull(configuration, "configuration");
         Objects.requireNonNull(clock, "clock");
+        levels = new LogLevelController(configuration.threshold());
         destinations = new CompositeAppender(appenders);
         if (asyncConfiguration != null) {
             dispatcher = new LogDispatcher(destinations, asyncConfiguration);
             loggerFactory = new LoggerFactory(name -> new AsyncLogger(
-                    configuration.serviceName(), name, configuration.threshold(), dispatcher, clock, configuration.security()),
+                    configuration.serviceName(), name, levels, dispatcher, clock, configuration.security()),
                     dispatcher::isClosed);
         } else {
             dispatcher = null;
             loggerFactory = new LoggerFactory(name -> new SynchronousLogger(
-                    configuration.serviceName(), name, configuration.threshold(), destinations, clock, configuration.security()),
+                    configuration.serviceName(), name, levels, destinations, clock, configuration.security()),
                     destinations::isClosed);
         }
     }
@@ -84,6 +87,38 @@ public final class LoggingRuntime implements AutoCloseable {
 
     public Logger getLogger(Class<?> type) {
         return loggerFactory.getLogger(type);
+    }
+
+    /** Current runtime-wide default threshold; named overrides take precedence. */
+    public LogLevel getThreshold() {
+        return levels.threshold();
+    }
+
+    public LogLevel getEffectiveThreshold(String name) {
+        return levels.effectiveThreshold(LogEventCapture.requireName(name, "name"));
+    }
+
+    /** Trusted application/control-plane code only. No network endpoint is exposed. */
+    public void setThreshold(LogLevel threshold) {
+        requireOpenForConfiguration();
+        levels.setThreshold(threshold);
+    }
+
+    /** Set an exact-name override for an existing or future logger in this runtime. */
+    public void setLoggerThreshold(String name, LogLevel threshold) {
+        requireOpenForConfiguration();
+        levels.setLoggerThreshold(name, threshold);
+    }
+
+    public void clearLoggerThreshold(String name) {
+        requireOpenForConfiguration();
+        levels.clearLoggerThreshold(name);
+    }
+
+    private void requireOpenForConfiguration() {
+        if (isClosed()) {
+            throw new IllegalStateException("Logging runtime is closed");
+        }
     }
 
     public boolean isAsynchronous() {

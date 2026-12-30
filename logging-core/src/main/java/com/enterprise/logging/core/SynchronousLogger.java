@@ -22,7 +22,7 @@ public final class SynchronousLogger implements Logger {
 
     private final String serviceName;
     private final String name;
-    private final LogLevel threshold;
+    private final LogLevelController levels;
     private final Consumer<LogEvent> sink;
     private final Clock clock;
     private final LogSecurityConfiguration security;
@@ -40,9 +40,15 @@ public final class SynchronousLogger implements Logger {
 
     public SynchronousLogger(String serviceName, String name, LogLevel threshold,
                              Consumer<LogEvent> sink, Clock clock, LogSecurityConfiguration security) {
+        this(serviceName, name, new LogLevelController(threshold), sink, clock, security);
+    }
+
+    // Managed loggers share the runtime's level controller.
+    SynchronousLogger(String serviceName, String name, LogLevelController levels,
+                      Consumer<LogEvent> sink, Clock clock, LogSecurityConfiguration security) {
         this.serviceName = LogEventCapture.requireName(serviceName, "serviceName");
         this.name = LogEventCapture.requireName(name, "name");
-        this.threshold = Objects.requireNonNull(threshold, "threshold");
+        this.levels = Objects.requireNonNull(levels, "levels");
         this.sink = Objects.requireNonNull(sink, "sink");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.security = Objects.requireNonNull(security, "security");
@@ -55,7 +61,7 @@ public final class SynchronousLogger implements Logger {
 
     @Override
     public boolean isEnabled(LogLevel level) {
-        return Objects.requireNonNull(level, "level").isAtLeast(threshold);
+        return Objects.requireNonNull(level, "level").isAtLeast(levels.effectiveThreshold(name));
     }
 
     @Override

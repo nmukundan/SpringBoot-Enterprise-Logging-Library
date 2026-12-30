@@ -9,8 +9,8 @@
 - [x] 1.5 — Custom MDC using ThreadLocal; context cleanup and propagation (merged; build and demo confirmed by user).
 - [x] 1.6 — Asynchronous producer-consumer logging (merged; GitHub Actions passed).
 - [x] 1.7 — Bounded queue, backpressure, overflow policies and counters (merged; GitHub Actions passed).
-- [x] 1.8 — Secure data masking, MDC allowlist, bounded event fields and exception logging (implemented in this change; CI verification required).
-- [ ] 1.9 — File rotation and dynamic logging configuration.
+- [x] 1.8 — Secure data masking, MDC allowlist, bounded event fields and exception logging (merged; GitHub Actions passed).
+- [x] 1.9 — Size/time file rotation with bounded archive retention and runtime log-level updates (implemented in this change; CI verification required).
 - [ ] 1.10 — Failure isolation and graceful shutdown.
 - [ ] 1.11 — Thread safety, concurrency, performance and overload testing.
 - [ ] 1.12 — Publish reusable JAR using Gradle maven-publish (Maven-format repository, including JFrog Artifactory); demonstrate consumption with a versioned dependency. Configure repository URL and credentials externally; no secrets in Git.

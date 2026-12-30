@@ -16,7 +16,7 @@ import java.util.Objects;
 /**
  * Appends UTF-8 records to a single file. One appender instance should own
  * a given file within a service process; separate instances/processes are
- * not coordinated. Rotation and managed lifecycle are later milestones.
+ * not coordinated. Use RollingFileAppender to opt into rotation.
  */
 public final class FileAppender implements Appender {
 
