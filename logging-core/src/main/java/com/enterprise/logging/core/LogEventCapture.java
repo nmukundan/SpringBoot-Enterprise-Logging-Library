@@ -1,7 +1,6 @@
 package com.enterprise.logging.core;
 
 import com.enterprise.logging.api.CustomMDC;
-import com.enterprise.logging.api.ExceptionDetails;
 import com.enterprise.logging.api.LogEvent;
 import com.enterprise.logging.api.LogLevel;
 
@@ -16,17 +15,21 @@ final class LogEventCapture {
     private LogEventCapture() {}
 
     static LogEvent capture(Clock clock, LogLevel level, String serviceName,
-                            String loggerName, String message, Throwable throwable) {
+                            String loggerName, String message, Throwable throwable,
+                            LogSecurityConfiguration security) {
         return new LogEvent(
                 clock.instant(),
                 level,
-                serviceName,
-                loggerName,
-                Thread.currentThread().getName(),
-                message,
-                CustomMDC.snapshot(),
-                throwable == null ? null : new ExceptionDetails(
-                        throwable.getClass().getName(), throwable.getMessage()));
+                metadata(serviceName),
+                metadata(loggerName),
+                metadata(Thread.currentThread().getName()),
+                SensitiveDataMasker.sanitize(Objects.requireNonNull(message, "message"), security.maxMessageChars()),
+                SensitiveDataMasker.context(CustomMDC.snapshot(), security),
+                ExceptionSnapshot.capture(throwable, security));
+    }
+
+    private static String metadata(String value) {
+        return SensitiveDataMasker.sanitize(value, LogSecurityConfiguration.MAX_METADATA_CHARS);
     }
 
     static String requireName(String value, String field) {

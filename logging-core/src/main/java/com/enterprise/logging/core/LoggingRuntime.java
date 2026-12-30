@@ -64,12 +64,12 @@ public final class LoggingRuntime implements AutoCloseable {
         if (asyncConfiguration != null) {
             dispatcher = new LogDispatcher(destinations, asyncConfiguration);
             loggerFactory = new LoggerFactory(name -> new AsyncLogger(
-                    configuration.serviceName(), name, configuration.threshold(), dispatcher, clock),
+                    configuration.serviceName(), name, configuration.threshold(), dispatcher, clock, configuration.security()),
                     dispatcher::isClosed);
         } else {
             dispatcher = null;
             loggerFactory = new LoggerFactory(name -> new SynchronousLogger(
-                    configuration.serviceName(), name, configuration.threshold(), destinations, clock),
+                    configuration.serviceName(), name, configuration.threshold(), destinations, clock, configuration.security()),
                     destinations::isClosed);
         }
     }

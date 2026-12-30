@@ -9,8 +9,9 @@ import java.util.Objects;
  * background dispatcher. Contains no references to a mutable Throwable or
  * caller-owned context map.
  *
- * Context captures the producer thread's MDC at event creation. Redaction
- * and event-size limits are separate requirements and are not yet implemented.
+ * Context captures the producer thread's MDC at event creation. Built-in
+ * loggers sanitize and bound fields before constructing this record; direct
+ * callers of this low-level record are responsible for sanitization.
  */
 public record LogEvent(
         Instant timestamp,

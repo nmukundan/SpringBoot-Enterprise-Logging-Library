@@ -79,6 +79,35 @@ final class FormatSupport {
         appendField(out, "type", exception.type());
         out.append(',');
         appendField(out, "message", exception.message());
+        // Preserve the previous type/message-only representation when no
+        // extended details exist. All added fields use the same escaping.
+        if (!exception.stackTrace().isEmpty()) {
+            out.append(",\"stackTrace\":[");
+            boolean first = true;
+            for (String frame : exception.stackTrace()) {
+                if (!first) out.append(',');
+                appendString(out, frame);
+                first = false;
+            }
+            out.append(']');
+        }
+        if (exception.cause() != null) {
+            out.append(",\"cause\":");
+            appendException(out, exception.cause());
+        }
+        if (!exception.suppressed().isEmpty()) {
+            out.append(",\"suppressed\":[");
+            boolean first = true;
+            for (ExceptionDetails item : exception.suppressed()) {
+                if (!first) out.append(',');
+                appendException(out, item);
+                first = false;
+            }
+            out.append(']');
+        }
+        if (exception.truncated()) {
+            out.append(",\"truncated\":true");
+        }
         out.append('}');
     }
 

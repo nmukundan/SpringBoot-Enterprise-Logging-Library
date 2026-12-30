@@ -4,11 +4,11 @@ An interview-oriented Java logging library for multiple microservices. Phase 1 b
 
 ## Current milestone
 
-Phase 1.7 — configurable bounded queues, overflow/backpressure policies and queue metrics for asynchronous logging.
+Phase 1.8 — producer-side security policy, known-pattern masking, bounded event fields and structured exceptions.
 
 - Java 17 and Gradle multi-project build
 - `logging-api`: public `Logger`, `LogLevel`, immutable `LogEvent` and `ExceptionDetails`, `Appender` and `LogFormatter` contracts, and `CustomMDC`
-- `logging-core`: `LoggingConfiguration`, `LoggingRuntime`, `LoggerFactory`, `SynchronousLogger`, `AsyncLogger`, shared `LogDispatcher`, `AsyncLoggingConfiguration`, `OverflowPolicy`, `AsyncQueueMetrics`, `CompositeAppender`, console/file appenders and plain-text/JSON formatters; only the API and JDK are required
+- `logging-core`: `LoggingConfiguration`, `LoggingRuntime`, `LoggerFactory`, `SynchronousLogger`, `AsyncLogger`, shared `LogDispatcher`, `AsyncLoggingConfiguration`, `OverflowPolicy`, `AsyncQueueMetrics`, `LogSecurityConfiguration`, `CompositeAppender`, console/file appenders and plain-text/JSON formatters; only the API and JDK are required
 - JUnit 5 for tests only; no SLF4J, Log4j, or Logback in Phase 1
 
 ## Build and test
@@ -35,6 +35,8 @@ The default runtime constructor is synchronous. Opt in via `LoggingRuntime.async
 
 Run `./gradlew :logging-core:overflowDemo` (or `.\gradlew.bat :logging-core:overflowDemo` in PowerShell) to saturate a one-slot queue deterministically and compare DROP_NEW, BLOCK_WITH_TIMEOUT and WAIT_FOR_WARN_ERROR. Inspect `runtime.getAsyncQueueMetrics()` for depth, utilization, high-water mark, waiting producers and admission outcomes.
 
+Run `./gradlew :logging-core:securityDemo` (or `.\gradlew.bat :logging-core:securityDemo` in PowerShell). The demo uses synthetic credentials, including exception causes and suppressed exceptions. Both loggers now sanitize fields before handing off an immutable event; only allowlisted MDC keys are emitted. Oversize fields are replaced, not partially copied. Defaults keep requestId, correlationId, traceId and spanId; customize via the third argument to LoggingConfiguration. This is defense-in-depth: never log raw credentials, headers or customer records.
+
 API tests only: `./gradlew :logging-api:test` (or `.\gradlew.bat :logging-api:test` on Windows).
 The reports are under each module’s `build/reports/tests/test/index.html`.
 
@@ -47,6 +49,6 @@ Inspect the API's runtime dependency graph:
 
 ## Learning guide
 
-Start with [Requirements](docs/01-requirements.md), then [Architecture](docs/02-architecture.md), [Roadmap](docs/03-roadmap.md), [Step 1.1 walkthrough](docs/04-phase-1.1-foundation.md), [Step 1.2 walkthrough](docs/05-phase-1.2-log-event.md), [Step 1.3 walkthrough](docs/06-phase-1.3-appenders-formatters.md), [Step 1.4 walkthrough](docs/07-phase-1.4-factory-shared-runtime.md), [Step 1.5 walkthrough](docs/08-phase-1.5-custom-mdc.md), [Step 1.6 walkthrough](docs/09-phase-1.6-async-logging.md), and [Step 1.7 walkthrough and interview questions](docs/10-phase-1.7-backpressure-overflow.md).
+Start with [Requirements](docs/01-requirements.md), then [Architecture](docs/02-architecture.md), [Roadmap](docs/03-roadmap.md), [Step 1.1 walkthrough](docs/04-phase-1.1-foundation.md), [Step 1.2 walkthrough](docs/05-phase-1.2-log-event.md), [Step 1.3 walkthrough](docs/06-phase-1.3-appenders-formatters.md), [Step 1.4 walkthrough](docs/07-phase-1.4-factory-shared-runtime.md), [Step 1.5 walkthrough](docs/08-phase-1.5-custom-mdc.md), [Step 1.6 walkthrough](docs/09-phase-1.6-async-logging.md), [Step 1.7 walkthrough](docs/10-phase-1.7-backpressure-overflow.md), and [Step 1.8 walkthrough and interview questions](docs/11-phase-1.8-security-exceptions.md).
 
 Each later step will extend the source code and knowledge base. No production logging or audit-delivery guarantees are claimed at this milestone.

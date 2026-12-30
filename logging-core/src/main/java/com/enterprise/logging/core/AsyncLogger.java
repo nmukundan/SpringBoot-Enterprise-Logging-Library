@@ -19,15 +19,17 @@ public final class AsyncLogger implements Logger {
     private final LogLevel threshold;
     private final LogDispatcher dispatcher;
     private final Clock clock;
+    private final LogSecurityConfiguration security;
 
     // Created by the managed runtime: named loggers share one dispatcher.
     AsyncLogger(String serviceName, String name, LogLevel threshold,
-                LogDispatcher dispatcher, Clock clock) {
+                LogDispatcher dispatcher, Clock clock, LogSecurityConfiguration security) {
         this.serviceName = LogEventCapture.requireName(serviceName, "serviceName");
         this.name = LogEventCapture.requireName(name, "name");
         this.threshold = Objects.requireNonNull(threshold, "threshold");
         this.dispatcher = Objects.requireNonNull(dispatcher, "dispatcher");
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.security = Objects.requireNonNull(security, "security");
     }
 
     @Override
@@ -46,7 +48,7 @@ public final class AsyncLogger implements Logger {
             return;
         }
 
-        LogEvent event = LogEventCapture.capture(clock, level, serviceName, name, message, throwable);
+        LogEvent event = LogEventCapture.capture(clock, level, serviceName, name, message, throwable, security);
         // Admission/drop counters belong to the shared dispatcher; a successful
         // call does not guarantee that the destination has written the event.
         dispatcher.enqueue(event);

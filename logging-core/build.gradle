@@ -35,3 +35,14 @@ tasks.register('overflowDemo', JavaExec) {
         languageVersion = JavaLanguageVersion.of(17)
     }
 }
+
+tasks.register('securityDemo', JavaExec) {
+    group = 'application'
+    description = 'Demonstrate producer-side masking, allowlisting, size limits and exceptions.'
+    classpath = sourceSets.test.runtimeClasspath
+    workingDir = project.projectDir
+    mainClass = 'com.enterprise.logging.core.SecurityLoggingDemo'
+    javaLauncher = javaToolchains.launcherFor {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+}

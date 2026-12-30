@@ -8,8 +8,8 @@
 - [x] 1.4 — Factory, Strategy, Facade, Composite and managed shared runtime patterns (merged; build confirmed by user).
 - [x] 1.5 — Custom MDC using ThreadLocal; context cleanup and propagation (merged; build and demo confirmed by user).
 - [x] 1.6 — Asynchronous producer-consumer logging (merged; GitHub Actions passed).
-- [x] 1.7 — Bounded queue, backpressure, overflow policies and counters (implemented in this change; CI verification required).
-- [ ] 1.8 — Secure data masking and exception logging.
+- [x] 1.7 — Bounded queue, backpressure, overflow policies and counters (merged; GitHub Actions passed).
+- [x] 1.8 — Secure data masking, MDC allowlist, bounded event fields and exception logging (implemented in this change; CI verification required).
 - [ ] 1.9 — File rotation and dynamic logging configuration.
 - [ ] 1.10 — Failure isolation and graceful shutdown.
 - [ ] 1.11 — Thread safety, concurrency, performance and overload testing.
