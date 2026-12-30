@@ -32,7 +32,7 @@ flowchart TD
     S --> H[File rotation or external collector]
 ```
 
-This diagram shows the planned end state. Step 1.2 implements the logger facade, level filtering, immutable event capture (without MDC yet) and synchronous delivery to a simple callback. Queueing, masking and dedicated appenders remain later steps. Filtering, event capture, and redaction occur on producer side before an event is enqueued. Formatting and sink I/O run on the worker in the asynchronous variant. Masking may incur CPU cost and needs limits and measurement.
+This diagram shows the planned end state. Step 1.3 implements the logger facade, level filtering, immutable event capture (without MDC yet) and synchronous dispatch through console/file appenders using configurable plain-text or JSON formatters. Queueing, masking, rotation and runtime lifecycle management remain later steps. Filtering, event capture, and redaction occur on producer side before an event is enqueued. Formatting and sink I/O run on the worker in the asynchronous variant. Masking may incur CPU cost and needs limits and measurement.
 
 ## Planned low-level design
 
@@ -46,9 +46,9 @@ This diagram shows the planned end state. Step 1.2 implements the logger facade,
 | LoggingConfiguration | Immutable configuration snapshot or atomic runtime level access |
 | CustomMDC | Thread-local context and defensive snapshot |
 | SensitiveDataMasker | Apply allowlist and redact configured patterns |
-| LogFormatter | Strategy for JSON / plain text |
-| Appender | Strategy for output destination |
-| ConsoleAppender / FileAppender | Implement destination-specific I/O |
+| LogFormatter | Strategy for JSON / plain text (implemented in 1.3) |
+| Appender | Strategy for output destination; implements Consumer to integrate with the synchronous logger (implemented in 1.3) |
+| ConsoleAppender / FileAppender | Implement destination-specific I/O with a thread-safe per-destination strategy; one file appender per target (implemented in 1.3) |
 | AsyncLogger / LogDispatcher | Produce and consume events through bounded queue |
 | OverflowPolicy | Explicit behavior when queue is full |
 | LoggingMetrics | Thread-safe health counters |

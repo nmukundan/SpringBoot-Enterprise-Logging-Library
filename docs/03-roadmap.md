@@ -3,8 +3,8 @@
 ## Phase 1 — Core Java implementation
 
 - [x] 1.1 — Gradle foundation, requirements, architecture and initial API contracts (merged; build confirmed by user).
-- [x] 1.2 — Immutable LogEvent, level filtering and first concrete logger (implemented in this change; CI verification required).
-- [ ] 1.3 — Console/file appenders, plain-text/JSON formatters.
+- [x] 1.2 — Immutable LogEvent, level filtering and first concrete logger (merged; build confirmed by user).
+- [x] 1.3 — Console/file appenders, plain-text/JSON formatters (implemented in this change; CI verification required).
 - [ ] 1.4 — Factory, Strategy, Facade and managed shared runtime patterns.
 - [ ] 1.5 — Custom MDC using ThreadLocal; context cleanup and propagation.
 - [ ] 1.6 — Asynchronous producer-consumer logging.
@@ -13,7 +13,7 @@
 - [ ] 1.9 — File rotation and dynamic logging configuration.
 - [ ] 1.10 — Failure isolation and graceful shutdown.
 - [ ] 1.11 — Thread safety, concurrency, performance and overload testing.
-- [ ] 1.12 — Publish reusable JAR and demonstrate consumption.
+- [ ] 1.12 — Publish reusable JAR using Gradle maven-publish (Maven-format repository, including JFrog Artifactory); demonstrate consumption with a versioned dependency. Configure repository URL and credentials externally; no secrets in Git.
 
 ## Phase 2 — Production-style Spring Boot integration
 

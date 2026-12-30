@@ -17,7 +17,8 @@ import java.util.function.Consumer;
  *
  * The consumer must be thread-safe if this logger is used concurrently.
  * It must not recursively log through this logger. A slow consumer delays the
- * caller; asynchronous dispatch and dedicated appenders are later milestones.
+ * caller. Appender implements Consumer, so built-in appenders can be used
+ * directly; asynchronous dispatch remains a later milestone.
  */
 public final class SynchronousLogger implements Logger {
 
