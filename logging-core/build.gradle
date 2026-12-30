@@ -57,3 +57,14 @@ tasks.register('rollingDemo', JavaExec) {
         languageVersion = JavaLanguageVersion.of(17)
     }
 }
+
+tasks.register('shutdownDemo', JavaExec) {
+    group = 'application'
+    description = 'Demonstrate appender failure isolation and bounded graceful shutdown.'
+    classpath = sourceSets.test.runtimeClasspath
+    workingDir = project.projectDir
+    mainClass = 'com.enterprise.logging.core.ShutdownDemo'
+    javaLauncher = javaToolchains.launcherFor {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+}

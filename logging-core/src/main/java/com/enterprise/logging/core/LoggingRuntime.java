@@ -4,10 +4,13 @@ import com.enterprise.logging.api.Appender;
 import com.enterprise.logging.api.Logger;
 import com.enterprise.logging.api.LogLevel;
 import com.enterprise.logging.core.appender.CompositeAppender;
+import com.enterprise.logging.core.appender.AppenderMetrics;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * One managed logging runtime per application/service instance.
@@ -18,10 +21,14 @@ import java.util.Objects;
  */
 public final class LoggingRuntime implements AutoCloseable {
 
+    public static final Duration DEFAULT_SHUTDOWN_TIMEOUT = Duration.ofSeconds(5);
+
     private final CompositeAppender destinations;
     private final LogDispatcher dispatcher;
     private final LoggerFactory loggerFactory;
     private final LogLevelController levels;
+    private final SynchronousShutdown synchronousShutdown;
+    private final AtomicBoolean closeFailureReported = new AtomicBoolean();
 
     public LoggingRuntime(LoggingConfiguration configuration, List<? extends Appender> appenders) {
         this(configuration, appenders, Clock.systemUTC());
@@ -65,12 +72,14 @@ public final class LoggingRuntime implements AutoCloseable {
         levels = new LogLevelController(configuration.threshold());
         destinations = new CompositeAppender(appenders);
         if (asyncConfiguration != null) {
+            synchronousShutdown = null;
             dispatcher = new LogDispatcher(destinations, asyncConfiguration);
             loggerFactory = new LoggerFactory(name -> new AsyncLogger(
                     configuration.serviceName(), name, levels, dispatcher, clock, configuration.security()),
                     dispatcher::isClosed);
         } else {
             dispatcher = null;
+            synchronousShutdown = new SynchronousShutdown(destinations);
             loggerFactory = new LoggerFactory(name -> new SynchronousLogger(
                     configuration.serviceName(), name, levels, destinations, clock, configuration.security()),
                     destinations::isClosed);
@@ -135,6 +144,11 @@ public final class LoggingRuntime implements AutoCloseable {
         return destinations.getAppenderFailureCount();
     }
 
+    /** Safe per-destination metrics in configured list order (zero-based index). */
+    public List<AppenderMetrics> getAppenderMetrics() {
+        return destinations.getAppenderMetrics();
+    }
+
     public long getCloseFailureCount() {
         return destinations.getCloseFailureCount();
     }
@@ -164,17 +178,36 @@ public final class LoggingRuntime implements AutoCloseable {
         return getAsyncQueueMetrics().dispatchFailureCount();
     }
 
-    /** Pending async events abandoned after an unexpected worker exit. */
+    /** Pending async events abandoned on timeout or unexpected worker exit. */
     public long getAbandonedCount() {
         return getAsyncQueueMetrics().abandonedCount();
     }
 
+    /**
+     * Stop accepting new work and wait up to the given duration for draining
+     * and resource closure. On async timeout discard pending queue entries.
+     * A blocked in-flight append/close may finish later; no forced thread kill.
+     * Ordinary destination failures are reported in the result, not thrown.
+     * A subsequent call may wait again, but cannot reopen admission.
+     */
+    public ShutdownResult shutdown(Duration timeout) {
+        long budgetNanos = ShutdownSupport.validate(timeout);
+        return dispatcher == null ? synchronousShutdown.shutdown(budgetNanos)
+                : dispatcher.shutdown(budgetNanos);
+    }
+
     @Override
     public void close() {
-        if (dispatcher == null) {
-            destinations.close();
-        } else {
-            dispatcher.close();
+        ShutdownResult result = shutdown(DEFAULT_SHUTDOWN_TIMEOUT);
+        if (result.timedOut()) {
+            throw new IllegalStateException("Logging shutdown timed out");
+        }
+        if ((result.closeFailureCount() > 0 || result.fatalBackgroundFailure())
+                && closeFailureReported.compareAndSet(false, true)) {
+            if (result.fatalBackgroundFailure()) {
+                throw new IllegalStateException("Logging background worker failed");
+            }
+            throw new IllegalStateException("One or more appenders failed to close");
         }
     }
 }

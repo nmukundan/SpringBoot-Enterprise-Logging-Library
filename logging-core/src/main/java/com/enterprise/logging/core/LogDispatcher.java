@@ -6,7 +6,6 @@ import com.enterprise.logging.core.appender.CompositeAppender;
 import java.util.Objects;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
@@ -17,7 +16,7 @@ import java.util.concurrent.locks.ReentrantLock;
  * Conditions let producers and the consumer wait without holding the lock.
  * Destination I/O is never performed while holding the admission lock.
  */
-final class LogDispatcher implements AutoCloseable {
+final class LogDispatcher {
 
     private static final AtomicLong WORKER_IDS = new AtomicLong();
 
@@ -28,7 +27,6 @@ final class LogDispatcher implements AutoCloseable {
     private final Condition workAvailable = admissionLock.newCondition();
     private final Condition spaceAvailable = admissionLock.newCondition();
     private final Thread worker;
-    private final AtomicBoolean closeFailureReported = new AtomicBoolean();
 
     // Queue metrics are guarded by admissionLock, including dispatch failures.
     private long enqueuedCount;
@@ -39,10 +37,12 @@ final class LogDispatcher implements AutoCloseable {
     private long rejectedAfterCloseCount;
     private long dispatchFailureCount;
     private long abandonedCount;
+    private long successfulDispatchCount;
+    private int inFlightCount;
     private int highWaterMark;
     private int waitingProducers;
     private volatile boolean accepting = true;
-    private volatile boolean closeFailed;
+    private volatile boolean fatalBackgroundFailure;
 
     LogDispatcher(CompositeAppender destinations, AsyncLoggingConfiguration configuration) {
         this.destinations = Objects.requireNonNull(destinations, "destinations");
@@ -52,11 +52,16 @@ final class LogDispatcher implements AutoCloseable {
         worker = new Thread(null, this::consume,
                 "enterprise-log-dispatcher-" + WORKER_IDS.incrementAndGet(), 0, false);
         worker.setDaemon(true);
+        // Do not let the default uncaught handler print raw fatal error text.
+        worker.setUncaughtExceptionHandler((ignoredThread, ignoredFailure) -> fatalBackgroundFailure = true);
         worker.start();
     }
 
     void enqueue(LogEvent event) {
         Objects.requireNonNull(event, "event");
+        if (Thread.currentThread() == worker) {
+            throw new IllegalStateException("Recursive dispatcher logging is not supported");
+        }
         admissionLock.lock();
         try {
             if (!accepting) {
@@ -138,6 +143,7 @@ final class LogDispatcher implements AutoCloseable {
             }
             LogEvent event = queue.poll();
             if (event != null) {
+                inFlightCount = 1;
                 // Wake all eligible producers: one may time out or be
                 // interrupted; they must compete and re-check capacity.
                 spaceAvailable.signalAll();
@@ -152,24 +158,39 @@ final class LogDispatcher implements AutoCloseable {
         try {
             LogEvent event;
             while ((event = nextEvent()) != null) {
+                boolean succeeded = false;
                 try {
                     destinations.append(event);
+                    succeeded = true;
                 } catch (RuntimeException failure) {
+                    // Ordinary failures were isolated per destination by the composite.
+                } finally {
+                    // Also account for a fatal Error in flight, before it escapes
+                    // and causes the outer finally to discard pending events.
                     admissionLock.lock();
                     try {
-                        dispatchFailureCount++;
+                        if (succeeded) {
+                            successfulDispatchCount++;
+                        } else {
+                            dispatchFailureCount++;
+                        }
+                        inFlightCount = 0;
                     } finally {
                         admissionLock.unlock();
                     }
+                    // This worker is owned by the runtime, not business code.
+                    // Do not carry an interrupt from failed I/O into resource closure.
+                    Thread.interrupted();
                 }
             }
+        } catch (Error fatal) {
+            fatalBackgroundFailure = true;
+            throw fatal;
         } finally {
             admissionLock.lock();
             try {
                 accepting = false;
-                // Normally empty. Release pending records after a fatal exit.
-                abandonedCount += queue.size();
-                queue.clear();
+                abandonPending();
                 workAvailable.signalAll();
                 spaceAvailable.signalAll();
             } finally {
@@ -178,9 +199,15 @@ final class LogDispatcher implements AutoCloseable {
             try {
                 destinations.close();
             } catch (RuntimeException failure) {
-                closeFailed = true;
+                // Close failure counts are retained by the composite.
             }
         }
+    }
+
+    /** Called with the admission lock held. */
+    private void abandonPending() {
+        abandonedCount += queue.size();
+        queue.clear();
     }
 
     boolean isClosed() {
@@ -193,14 +220,13 @@ final class LogDispatcher implements AutoCloseable {
             return new AsyncQueueMetrics(configuration.queueCapacity(), queue.size(),
                     highWaterMark, waitingProducers, enqueuedCount, fullQueueEncounterCount,
                     droppedFullCount, timedOutCount, interruptedCount, rejectedAfterCloseCount,
-                    dispatchFailureCount, abandonedCount);
+                    dispatchFailureCount, abandonedCount, successfulDispatchCount, inFlightCount);
         } finally {
             admissionLock.unlock();
         }
     }
 
-    @Override
-    public void close() {
+    ShutdownResult shutdown(long budgetNanos) {
         if (Thread.currentThread() == worker) {
             throw new IllegalStateException("Logging dispatcher cannot close itself");
         }
@@ -213,24 +239,27 @@ final class LogDispatcher implements AutoCloseable {
             admissionLock.unlock();
         }
 
-        // Wait outside the gate for the consumer to drain and close children.
-        // A stalled destination can still delay close until Step 1.10.
-        boolean interrupted = false;
+        // No destination I/O, close, or join occurs under the admission lock.
+        boolean terminated = ShutdownSupport.await(worker, budgetNanos);
+        boolean timedOut = !terminated;
+        admissionLock.lock();
         try {
-            while (worker.isAlive()) {
-                try {
-                    worker.join();
-                } catch (InterruptedException interruption) {
-                    interrupted = true;
-                }
+            if (!terminated && worker.isAlive()) {
+                // The first expired deadline drops only items still queued.
+                // An in-flight item may be partially written; never count it as
+                // abandoned or close its destination concurrently.
+                abandonPending();
+                // In-flight I/O is deliberately not interrupted: interruption
+                // can itself invoke blocking channel cleanup or leave a partial write.
+                // The owned daemon will close safely if the destination returns.
+                workAvailable.signalAll();
+                spaceAvailable.signalAll();
             }
+            terminated = !worker.isAlive();
+            return new ShutdownResult(terminated, timedOut, fatalBackgroundFailure, abandonedCount,
+                    inFlightCount, destinations.getAppenderFailureCount(), destinations.getCloseFailureCount());
         } finally {
-            if (interrupted) {
-                Thread.currentThread().interrupt();
-            }
-        }
-        if (closeFailed && closeFailureReported.compareAndSet(false, true)) {
-            throw new IllegalStateException("One or more appenders failed to close");
+            admissionLock.unlock();
         }
     }
 }
