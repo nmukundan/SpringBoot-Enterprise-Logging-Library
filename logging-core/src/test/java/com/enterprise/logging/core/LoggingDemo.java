@@ -9,10 +9,11 @@ import com.enterprise.logging.core.formatter.PlainTextFormatter;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 
 /**
- * Runnable demonstration of independently interchangeable output destinations
- * and formats, using only synthetic messages and Core Java.
+ * One application runtime owns the destinations; multiple named loggers
+ * share them, and each enabled logging call fans out to both.
  */
 public final class LoggingDemo {
 
@@ -20,25 +21,22 @@ public final class LoggingDemo {
 
     public static void main(String[] args) throws IOException {
         Path logFile = Path.of("build", "demo-logs", "policy-service.jsonl");
-        ConsoleAppender console = new ConsoleAppender(new PlainTextFormatter());
+        LoggingConfiguration configuration = new LoggingConfiguration("policy-service", LogLevel.INFO);
 
-        try (FileAppender file = new FileAppender(logFile, new JsonFormatter())) {
-            Logger consoleLogger = new SynchronousLogger(
-                    "policy-service", "PolicyService", LogLevel.INFO, console);
-            Logger fileLogger = new SynchronousLogger(
-                    "policy-service", "PolicyService", LogLevel.INFO, file);
+        try (LoggingRuntime runtime = new LoggingRuntime(configuration, List.of(
+                new ConsoleAppender(new PlainTextFormatter()),
+                new FileAppender(logFile, new JsonFormatter())))) {
 
-            logExamples(consoleLogger);
-            logExamples(fileLogger);
+            LoggerFactory factory = runtime.getLoggerFactory();
+            Logger policyLogger = factory.getLogger("PolicyService");
+            Logger validatorLogger = factory.getLogger("PolicyValidator");
+
+            policyLogger.debug("This message is filtered out");
+            policyLogger.info("Creating policy");
+            validatorLogger.warn("Policy validation took longer than expected");
+            policyLogger.error("Policy creation failed", new IllegalStateException("Demo failure"));
         }
 
         System.out.println("JSON log written to " + logFile.toAbsolutePath());
-    }
-
-    private static void logExamples(Logger logger) {
-        logger.debug("This message is filtered out");
-        logger.info("Creating policy");
-        logger.warn("Policy validation took longer than expected");
-        logger.error("Policy creation failed", new IllegalStateException("Demo failure"));
     }
 }
