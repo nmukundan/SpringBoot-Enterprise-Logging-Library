@@ -9,8 +9,8 @@ import java.util.Objects;
  * background dispatcher. Contains no references to a mutable Throwable or
  * caller-owned context map.
  *
- * Context is empty until the custom MDC milestone. Redaction and event-size
- * limits are separate requirements and are not yet implemented.
+ * Context captures the producer thread's MDC at event creation. Redaction
+ * and event-size limits are separate requirements and are not yet implemented.
  */
 public record LogEvent(
         Instant timestamp,

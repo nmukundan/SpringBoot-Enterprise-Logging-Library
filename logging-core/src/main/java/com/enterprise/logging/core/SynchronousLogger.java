@@ -1,12 +1,12 @@
 package com.enterprise.logging.core;
 
+import com.enterprise.logging.api.CustomMDC;
 import com.enterprise.logging.api.ExceptionDetails;
 import com.enterprise.logging.api.LogEvent;
 import com.enterprise.logging.api.LogLevel;
 import com.enterprise.logging.api.Logger;
 
 import java.time.Clock;
-import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
@@ -55,7 +55,7 @@ public final class SynchronousLogger implements Logger {
 
     @Override
     public void log(LogLevel level, String message, Throwable throwable) {
-        // Do not allocate an event, capture exception metadata or call the
+        // Do not allocate an event, capture MDC/exception metadata or call the
         // sink for a disabled level.
         if (!isEnabled(level)) {
             return;
@@ -68,7 +68,7 @@ public final class SynchronousLogger implements Logger {
                 name,
                 Thread.currentThread().getName(),
                 message,
-                Map.of(),
+                CustomMDC.snapshot(),
                 throwable == null ? null : new ExceptionDetails(
                         throwable.getClass().getName(), throwable.getMessage()));
 
