@@ -20,6 +20,7 @@ flowchart TD
 ```mermaid
 flowchart TD
     A[Application thread] --> B[Logger facade]
+    L[Runtime-level controller] --> F
     B --> F{Level enabled?}
     F -->|No| X[Return]
     F -->|Yes| E[Read producer metadata and MDC]
@@ -32,7 +33,7 @@ flowchart TD
     S --> H[File rotation or external collector]
 ```
 
-This diagram shows the planned end state. Step 1.6 adds opt-in AsyncLogger and one shared LogDispatcher per runtime. Enabled events snapshot the producer's timestamp, name, exception metadata and MDC before admission into a bounded queue. A single background worker dispatches accepted events to the existing composite appender. Synchronous mode is preserved. Step 1.7 makes queue capacity, overflow policy and bounded producer wait configurable and exposes queue-depth, peak, waiting-producer and admission metrics. Step 1.8 introduces finite field sizes, an MDC allowlist, known-pattern masking and bounded exception-tree snapshots on the producer. Rotation and bounded shutdown remain later steps. Filtering, event capture, and redaction occur on producer side before an event is enqueued. Formatting and sink I/O run on the worker in the asynchronous variant. Masking may incur CPU cost and needs limits and measurement.
+This diagram shows the planned end state. Step 1.6 adds opt-in AsyncLogger and one shared LogDispatcher per runtime. Enabled events snapshot the producer's timestamp, name, exception metadata and MDC before admission into a bounded queue. A single background worker dispatches accepted events to the existing composite appender. Synchronous mode is preserved. Step 1.7 makes queue capacity, overflow policy and bounded producer wait configurable and exposes queue-depth, peak, waiting-producer and admission metrics. Step 1.8 introduces finite field sizes, an MDC allowlist, known-pattern masking and bounded exception-tree snapshots on the producer. Step 1.9 adds runtime-local default and named log-level overrides and opt-in rolling files with size/time rotation and count-based retention. Bounded shutdown remains Step 1.10. Filtering, event capture, and redaction occur on producer side before an event is enqueued. Formatting and sink I/O run on the worker in the asynchronous variant. Masking may incur CPU cost and needs limits and measurement.
 
 ## Planned low-level design
 
@@ -41,10 +42,11 @@ This diagram shows the planned end state. Step 1.6 adds opt-in AsyncLogger and o
 | Logger | Public interface/facade (implemented in 1.1 as a contract) |
 | LogLevel | Severity order (implemented in 1.1) |
 | LogEvent | Immutable snapshot of time, severity, message, metadata and bounded exception details (implemented in 1.2 and extended in 1.8) |
-| SynchronousLogger | Concrete logger with fixed threshold and synchronous event delivery (implemented in 1.2) |
+| SynchronousLogger | Concrete logger with synchronous delivery; managed instances read the shared runtime threshold (1.2, 1.9) |
 | LogEventCapture | Shared producer-side event construction for synchronous and asynchronous loggers (implemented in 1.6) |
 | LoggerFactory | Resolve and reuse named loggers within one application-scoped runtime (implemented in 1.4) |
-| LoggingConfiguration | Immutable service name, threshold and security policy (extended in 1.8); dynamic access follows in 1.9 |
+| LoggingConfiguration | Immutable startup service name, threshold and security policy (extended in 1.8) |
+| LogLevelController | Atomically published default level and exact-name overrides, read before event capture (1.9) |
 | CustomMDC | Thread-local immutable context map, scope restoration, Runnable/Callable/Executor propagation (implemented in 1.5) |
 | LogSecurityConfiguration | Immutable security policy with allowlisted MDC keys and hard ceilings on retained field sizes (1.8) |
 | SensitiveDataMasker | Apply allowlist, redact known patterns and replace oversized fields (1.8) |
@@ -53,6 +55,7 @@ This diagram shows the planned end state. Step 1.6 adds opt-in AsyncLogger and o
 | Appender | Strategy for output destination; implements Consumer to integrate with the synchronous logger (implemented in 1.3) |
 | CompositeAppender | Fan out to multiple destinations; own shared destination lifecycle and count failures (implemented in 1.4) |
 | ConsoleAppender / FileAppender | Implement destination-specific I/O with a thread-safe per-destination strategy; one file appender per target (implemented in 1.3) |
+| RollingFileAppender / RollingFileConfiguration | Optional UTF-8 byte-size and UTC time-bucket rotation with archive-count retention (1.9) |
 | AsyncLogger / LogDispatcher | Producer-side event capture and one shared bounded queue / background consumer per async runtime (implemented in 1.6) |
 | AsyncLoggingConfiguration / OverflowPolicy | Immutable capacity, timeout and overflow strategy (DROP_NEW, BLOCK_WITH_TIMEOUT, WAIT_FOR_WARN_ERROR; implemented in 1.7) |
 | AsyncQueueMetrics | Coherent point-in-time queue health and admission outcome snapshot (implemented in 1.7); external metrics integration in Phase 2 |

@@ -5,8 +5,8 @@ import com.enterprise.logging.api.LogLevel;
 import java.util.Objects;
 
 /**
- * Immutable, application-scoped configuration. Dynamic log-level changes
- * are a later milestone.
+ * Immutable startup configuration. A managed runtime initializes its own
+ * mutable level controller from this threshold; this record never changes.
  */
 public record LoggingConfiguration(String serviceName, LogLevel threshold,
                                    LogSecurityConfiguration security) {

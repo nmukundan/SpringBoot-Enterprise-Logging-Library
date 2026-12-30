@@ -46,3 +46,14 @@ tasks.register('securityDemo', JavaExec) {
         languageVersion = JavaLanguageVersion.of(17)
     }
 }
+
+tasks.register('rollingDemo', JavaExec) {
+    group = 'application'
+    description = 'Demonstrate rolling files, retention, and live log-level updates.'
+    classpath = sourceSets.test.runtimeClasspath
+    workingDir = project.projectDir
+    mainClass = 'com.enterprise.logging.core.RollingLoggingDemo'
+    javaLauncher = javaToolchains.launcherFor {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+}

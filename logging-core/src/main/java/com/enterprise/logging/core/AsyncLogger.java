@@ -16,17 +16,17 @@ public final class AsyncLogger implements Logger {
 
     private final String serviceName;
     private final String name;
-    private final LogLevel threshold;
+    private final LogLevelController levels;
     private final LogDispatcher dispatcher;
     private final Clock clock;
     private final LogSecurityConfiguration security;
 
     // Created by the managed runtime: named loggers share one dispatcher.
-    AsyncLogger(String serviceName, String name, LogLevel threshold,
+    AsyncLogger(String serviceName, String name, LogLevelController levels,
                 LogDispatcher dispatcher, Clock clock, LogSecurityConfiguration security) {
         this.serviceName = LogEventCapture.requireName(serviceName, "serviceName");
         this.name = LogEventCapture.requireName(name, "name");
-        this.threshold = Objects.requireNonNull(threshold, "threshold");
+        this.levels = Objects.requireNonNull(levels, "levels");
         this.dispatcher = Objects.requireNonNull(dispatcher, "dispatcher");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.security = Objects.requireNonNull(security, "security");
@@ -39,7 +39,7 @@ public final class AsyncLogger implements Logger {
 
     @Override
     public boolean isEnabled(LogLevel level) {
-        return Objects.requireNonNull(level, "level").isAtLeast(threshold);
+        return Objects.requireNonNull(level, "level").isAtLeast(levels.effectiveThreshold(name));
     }
 
     @Override
