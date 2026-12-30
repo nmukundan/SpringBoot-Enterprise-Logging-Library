@@ -9,7 +9,8 @@ import java.util.Objects;
 
 /**
  * Captures events on the calling (producer) thread and hands them to the
- * runtime's shared dispatcher. The producer never performs appender I/O.
+ * runtime's shared dispatcher. The producer never performs appender I/O,
+ * but a configured backpressure policy may make it wait for queue capacity.
  */
 public final class AsyncLogger implements Logger {
 

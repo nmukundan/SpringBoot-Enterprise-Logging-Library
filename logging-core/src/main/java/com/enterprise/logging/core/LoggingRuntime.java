@@ -17,8 +17,6 @@ import java.util.Objects;
  */
 public final class LoggingRuntime implements AutoCloseable {
 
-    private static final int DEFAULT_ASYNC_QUEUE_CAPACITY = 10_000;
-
     private final CompositeAppender destinations;
     private final LogDispatcher dispatcher;
     private final LoggerFactory loggerFactory;
@@ -29,32 +27,42 @@ public final class LoggingRuntime implements AutoCloseable {
 
     // Package-scoped deterministic clock for synchronous tests.
     LoggingRuntime(LoggingConfiguration configuration, List<? extends Appender> appenders, Clock clock) {
-        this(configuration, appenders, clock, false, 0);
+        this(configuration, appenders, clock, null);
     }
 
     public static LoggingRuntime asynchronous(LoggingConfiguration configuration,
                                               List<? extends Appender> appenders) {
-        return asynchronous(configuration, appenders, Clock.systemUTC(), DEFAULT_ASYNC_QUEUE_CAPACITY);
+        return asynchronous(configuration, appenders, AsyncLoggingConfiguration.defaults());
     }
 
-    // Package-scoped queue capacity and deterministic clock for tests.
-    // User-configurable capacity and overflow strategies follow in Step 1.7.
+    public static LoggingRuntime asynchronous(LoggingConfiguration configuration,
+                                              List<? extends Appender> appenders,
+                                              AsyncLoggingConfiguration asyncConfiguration) {
+        return asynchronous(configuration, appenders, Clock.systemUTC(), asyncConfiguration);
+    }
+
+    // Preserve the previous package-scoped test factory.
     static LoggingRuntime asynchronous(LoggingConfiguration configuration,
                                        List<? extends Appender> appenders, Clock clock,
                                        int queueCapacity) {
-        return new LoggingRuntime(configuration, appenders, clock, true, queueCapacity);
+        return asynchronous(configuration, appenders, clock,
+                AsyncLoggingConfiguration.dropNew(queueCapacity));
+    }
+
+    static LoggingRuntime asynchronous(LoggingConfiguration configuration,
+                                       List<? extends Appender> appenders, Clock clock,
+                                       AsyncLoggingConfiguration asyncConfiguration) {
+        return new LoggingRuntime(configuration, appenders, clock,
+                Objects.requireNonNull(asyncConfiguration, "asyncConfiguration"));
     }
 
     private LoggingRuntime(LoggingConfiguration configuration, List<? extends Appender> appenders,
-                           Clock clock, boolean async, int queueCapacity) {
+                           Clock clock, AsyncLoggingConfiguration asyncConfiguration) {
         Objects.requireNonNull(configuration, "configuration");
         Objects.requireNonNull(clock, "clock");
-        if (async && queueCapacity <= 0) {
-            throw new IllegalArgumentException("Queue capacity must be positive");
-        }
         destinations = new CompositeAppender(appenders);
-        if (async) {
-            dispatcher = new LogDispatcher(destinations, queueCapacity);
+        if (asyncConfiguration != null) {
+            dispatcher = new LogDispatcher(destinations, asyncConfiguration);
             loggerFactory = new LoggerFactory(name -> new AsyncLogger(
                     configuration.serviceName(), name, configuration.threshold(), dispatcher, clock),
                     dispatcher::isClosed);
@@ -96,29 +104,34 @@ public final class LoggingRuntime implements AutoCloseable {
         return destinations.getCloseFailureCount();
     }
 
+    /** Async metric snapshot; synchronous mode reports zero for all fields. */
+    public AsyncQueueMetrics getAsyncQueueMetrics() {
+        return dispatcher == null ? AsyncQueueMetrics.notApplicable() : dispatcher.metrics();
+    }
+
     public long getRejectedAfterCloseCount() {
         return dispatcher == null ? destinations.getRejectedAfterCloseCount()
-                : dispatcher.getRejectedAfterCloseCount();
+                : getAsyncQueueMetrics().rejectedAfterCloseCount();
     }
 
     /** Async queue admissions; zero for a synchronous runtime. */
     public long getEnqueuedCount() {
-        return dispatcher == null ? 0 : dispatcher.getEnqueuedCount();
+        return getAsyncQueueMetrics().enqueuedCount();
     }
 
-    /** Async events dropped by the baseline full-queue policy. */
+    /** New events dropped due to a full queue, including timed-out waits. */
     public long getDroppedFullCount() {
-        return dispatcher == null ? 0 : dispatcher.getDroppedFullCount();
+        return getAsyncQueueMetrics().droppedFullCount();
     }
 
     /** Async events with a failed destination-dispatch attempt. */
     public long getDispatchFailureCount() {
-        return dispatcher == null ? 0 : dispatcher.getDispatchFailureCount();
+        return getAsyncQueueMetrics().dispatchFailureCount();
     }
 
     /** Pending async events abandoned after an unexpected worker exit. */
     public long getAbandonedCount() {
-        return dispatcher == null ? 0 : dispatcher.getAbandonedCount();
+        return getAsyncQueueMetrics().abandonedCount();
     }
 
     @Override

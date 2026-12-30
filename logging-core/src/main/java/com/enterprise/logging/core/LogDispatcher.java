@@ -6,40 +6,49 @@ import com.enterprise.logging.core.appender.CompositeAppender;
 import java.util.Objects;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.Condition;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * One consumer thread and one bounded queue per asynchronous runtime.
- *
- * This milestone uses a non-waiting offer and a fixed drop-new policy.
- * Configurable backpressure policies are introduced in Step 1.7. Orderly
- * close stops admission and drains accepted events before closing the sink.
+ * The admission lock coordinates queue changes, metrics and lifecycle.
+ * Conditions let producers and the consumer wait without holding the lock.
+ * Destination I/O is never performed while holding the admission lock.
  */
 final class LogDispatcher implements AutoCloseable {
 
     private static final AtomicLong WORKER_IDS = new AtomicLong();
-    private static final long POLL_MILLIS = 100;
 
     private final BlockingQueue<LogEvent> queue;
     private final CompositeAppender destinations;
-    private final Object admissionLock = new Object();
+    private final AsyncLoggingConfiguration configuration;
+    private final ReentrantLock admissionLock = new ReentrantLock(true);
+    private final Condition workAvailable = admissionLock.newCondition();
+    private final Condition spaceAvailable = admissionLock.newCondition();
     private final Thread worker;
-    private final AtomicLong enqueuedCount = new AtomicLong();
-    private final AtomicLong droppedFullCount = new AtomicLong();
-    private final AtomicLong rejectedAfterCloseCount = new AtomicLong();
-    private final AtomicLong dispatchFailureCount = new AtomicLong();
-    private final AtomicLong abandonedCount = new AtomicLong();
     private final AtomicBoolean closeFailureReported = new AtomicBoolean();
+
+    // Queue metrics are guarded by admissionLock, including dispatch failures.
+    private long enqueuedCount;
+    private long fullQueueEncounterCount;
+    private long droppedFullCount;
+    private long timedOutCount;
+    private long interruptedCount;
+    private long rejectedAfterCloseCount;
+    private long dispatchFailureCount;
+    private long abandonedCount;
+    private int highWaterMark;
+    private int waitingProducers;
     private volatile boolean accepting = true;
     private volatile boolean closeFailed;
 
-    LogDispatcher(CompositeAppender destinations, int capacity) {
+    LogDispatcher(CompositeAppender destinations, AsyncLoggingConfiguration configuration) {
         this.destinations = Objects.requireNonNull(destinations, "destinations");
-        queue = new ArrayBlockingQueue<>(capacity);
+        this.configuration = Objects.requireNonNull(configuration, "configuration");
+        queue = new ArrayBlockingQueue<>(configuration.queueCapacity());
 
-        // Do not inherit arbitrary inheritable thread-local state from startup.
         worker = new Thread(null, this::consume,
                 "enterprise-log-dispatcher-" + WORKER_IDS.incrementAndGet(), 0, false);
         worker.setDaemon(true);
@@ -48,51 +57,123 @@ final class LogDispatcher implements AutoCloseable {
 
     void enqueue(LogEvent event) {
         Objects.requireNonNull(event, "event");
-        // The short admission critical section prevents enqueue-after-stop
-        // races. No formatting, destination I/O, or wait for free queue space.
-        synchronized (admissionLock) {
+        admissionLock.lock();
+        try {
             if (!accepting) {
-                rejectedAfterCloseCount.incrementAndGet();
-            } else if (queue.offer(event)) {
-                enqueuedCount.incrementAndGet();
-            } else {
-                droppedFullCount.incrementAndGet();
+                rejectedAfterCloseCount++;
+                return;
             }
+            if (offer(event)) {
+                return;
+            }
+
+            fullQueueEncounterCount++;
+            if (!configuration.overflowPolicy().waitsWhenFull(event.level())) {
+                droppedFullCount++;
+                return;
+            }
+
+            // A waiting producer does not hold the gate, so the consumer can
+            // remove events and close can stop admission and wake all waiters.
+            long remaining = configuration.maxWait().toNanos();
+            waitingProducers++;
+            try {
+                while (true) {
+                    if (!accepting) {
+                        rejectedAfterCloseCount++;
+                        return;
+                    }
+                    if (remaining <= 0) {
+                        timedOutCount++;
+                        droppedFullCount++;
+                        return;
+                    }
+                    try {
+                        remaining = spaceAvailable.awaitNanos(remaining);
+                    } catch (InterruptedException interrupted) {
+                        interruptedCount++;
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
+                    if (!accepting) {
+                        rejectedAfterCloseCount++;
+                        return;
+                    }
+                    // Re-check both lifecycle and deadline after waking, then
+                    // try capacity. Loop handles spurious/competing wakeups.
+                    if (remaining > 0 && offer(event)) {
+                        return;
+                    }
+                }
+            } finally {
+                waitingProducers--;
+            }
+        } finally {
+            admissionLock.unlock();
+        }
+    }
+
+    /** Called with admissionLock held. Records a successful admission. */
+    private boolean offer(LogEvent event) {
+        if (!queue.offer(event)) {
+            return false;
+        }
+        enqueuedCount++;
+        highWaterMark = Math.max(highWaterMark, queue.size());
+        workAvailable.signal();
+        return true;
+    }
+
+    /** Returns null only when admission is stopped and pending work is drained. */
+    private LogEvent nextEvent() {
+        admissionLock.lock();
+        try {
+            while (accepting && queue.isEmpty()) {
+                try {
+                    workAvailable.await();
+                } catch (InterruptedException ignored) {
+                    // The owned consumer stops via the lifecycle flag, not an
+                    // incidental interrupt. Continue checking the predicate.
+                }
+            }
+            LogEvent event = queue.poll();
+            if (event != null) {
+                // Wake all eligible producers: one may time out or be
+                // interrupted; they must compete and re-check capacity.
+                spaceAvailable.signalAll();
+            }
+            return event;
+        } finally {
+            admissionLock.unlock();
         }
     }
 
     private void consume() {
         try {
-            // No new events can be admitted once accepting becomes false.
-            // Continue consuming until all accepted events have been attempted.
-            while (accepting || !queue.isEmpty()) {
-                LogEvent event;
-                try {
-                    event = queue.poll(POLL_MILLIS, TimeUnit.MILLISECONDS);
-                } catch (InterruptedException interrupted) {
-                    // This owned worker is stopped by the admission flag, not
-                    // interruption; an incidental interrupt must not drop logs.
-                    continue;
-                }
-                if (event == null) {
-                    continue;
-                }
-
+            LogEvent event;
+            while ((event = nextEvent()) != null) {
                 try {
                     destinations.append(event);
                 } catch (RuntimeException failure) {
-                    // CompositeAppender already counts each failed destination
-                    // and attempts the other destinations. Keep consuming.
-                    dispatchFailureCount.incrementAndGet();
+                    admissionLock.lock();
+                    try {
+                        dispatchFailureCount++;
+                    } finally {
+                        admissionLock.unlock();
+                    }
                 }
             }
         } finally {
-            synchronized (admissionLock) {
+            admissionLock.lock();
+            try {
                 accepting = false;
-                // Normally empty. A fatal worker failure can abandon queued
-                // records; release their references without retrying blindly.
-                abandonedCount.addAndGet(queue.size());
+                // Normally empty. Release pending records after a fatal exit.
+                abandonedCount += queue.size();
                 queue.clear();
+                workAvailable.signalAll();
+                spaceAvailable.signalAll();
+            } finally {
+                admissionLock.unlock();
             }
             try {
                 destinations.close();
@@ -106,24 +187,16 @@ final class LogDispatcher implements AutoCloseable {
         return !accepting;
     }
 
-    long getEnqueuedCount() {
-        return enqueuedCount.get();
-    }
-
-    long getDroppedFullCount() {
-        return droppedFullCount.get();
-    }
-
-    long getRejectedAfterCloseCount() {
-        return rejectedAfterCloseCount.get();
-    }
-
-    long getDispatchFailureCount() {
-        return dispatchFailureCount.get();
-    }
-
-    long getAbandonedCount() {
-        return abandonedCount.get();
+    AsyncQueueMetrics metrics() {
+        admissionLock.lock();
+        try {
+            return new AsyncQueueMetrics(configuration.queueCapacity(), queue.size(),
+                    highWaterMark, waitingProducers, enqueuedCount, fullQueueEncounterCount,
+                    droppedFullCount, timedOutCount, interruptedCount, rejectedAfterCloseCount,
+                    dispatchFailureCount, abandonedCount);
+        } finally {
+            admissionLock.unlock();
+        }
     }
 
     @Override
@@ -131,14 +204,17 @@ final class LogDispatcher implements AutoCloseable {
         if (Thread.currentThread() == worker) {
             throw new IllegalStateException("Logging dispatcher cannot close itself");
         }
-        synchronized (admissionLock) {
+        admissionLock.lock();
+        try {
             accepting = false;
+            workAvailable.signalAll();
+            spaceAvailable.signalAll();
+        } finally {
+            admissionLock.unlock();
         }
 
-        // Join outside the admission lock so callers can promptly be rejected.
-        // Preserve an interrupted caller's status without abandoning the drain.
-        // A blocked sink can make this wait indefinitely until Step 1.10 adds
-        // bounded shutdown behavior.
+        // Wait outside the gate for the consumer to drain and close children.
+        // A stalled destination can still delay close until Step 1.10.
         boolean interrupted = false;
         try {
             while (worker.isAlive()) {

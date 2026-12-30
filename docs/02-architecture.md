@@ -32,7 +32,7 @@ flowchart TD
     S --> H[File rotation or external collector]
 ```
 
-This diagram shows the planned end state. Step 1.6 adds opt-in AsyncLogger and one shared LogDispatcher per runtime. Enabled events snapshot the producer's timestamp, name, exception metadata and MDC before admission into a bounded queue. A single background worker dispatches accepted events to the existing composite appender. Synchronous mode is preserved. The baseline full-queue policy is drop-new; configurable overflow/backpressure, event-size limits, masking, rotation and bounded shutdown remain later steps. Filtering, event capture, and redaction occur on producer side before an event is enqueued. Formatting and sink I/O run on the worker in the asynchronous variant. Masking may incur CPU cost and needs limits and measurement.
+This diagram shows the planned end state. Step 1.6 adds opt-in AsyncLogger and one shared LogDispatcher per runtime. Enabled events snapshot the producer's timestamp, name, exception metadata and MDC before admission into a bounded queue. A single background worker dispatches accepted events to the existing composite appender. Synchronous mode is preserved. Step 1.7 makes queue capacity, overflow policy and bounded producer wait configurable and exposes queue-depth, peak, waiting-producer and admission metrics. Event-size limits, masking, rotation and bounded shutdown remain later steps. Filtering, event capture, and redaction occur on producer side before an event is enqueued. Formatting and sink I/O run on the worker in the asynchronous variant. Masking may incur CPU cost and needs limits and measurement.
 
 ## Planned low-level design
 
@@ -52,8 +52,8 @@ This diagram shows the planned end state. Step 1.6 adds opt-in AsyncLogger and o
 | CompositeAppender | Fan out to multiple destinations; own shared destination lifecycle and count failures (implemented in 1.4) |
 | ConsoleAppender / FileAppender | Implement destination-specific I/O with a thread-safe per-destination strategy; one file appender per target (implemented in 1.3) |
 | AsyncLogger / LogDispatcher | Producer-side event capture and one shared bounded queue / background consumer per async runtime (implemented in 1.6) |
-| OverflowPolicy | Fixed drop-new baseline in 1.6; configurable policies and backpressure in 1.7 |
-| LoggingMetrics | Thread-safe health counters |
+| AsyncLoggingConfiguration / OverflowPolicy | Immutable capacity, timeout and overflow strategy (DROP_NEW, BLOCK_WITH_TIMEOUT, WAIT_FOR_WARN_ERROR; implemented in 1.7) |
+| AsyncQueueMetrics | Coherent point-in-time queue health and admission outcome snapshot (implemented in 1.7); external metrics integration in Phase 2 |
 | LoggingRuntime | Own factory and destinations, select sync or async mode, orderly async drain in 1.6; bounded shutdown timeout in 1.10 |
 
 Concurrency contract: multiple application threads may log concurrently. Capture the MDC and caller thread name on the original thread. On executor/reactive boundaries explicitly propagate and restore context, and remove request-specific state when processing ends. Never rely on the dispatcher thread's ThreadLocal for request metadata.
