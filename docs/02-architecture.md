@@ -22,8 +22,8 @@ flowchart TD
     A[Application thread] --> B[Logger facade]
     B --> F{Level enabled?}
     F -->|No| X[Return]
-    F -->|Yes| E[Snapshot immutable event and MDC]
-    E --> M[Allowlist and mask sensitive data]
+    F -->|Yes| E[Read producer metadata and MDC]
+    E --> M[Allowlist, mask, bound fields and snapshot immutable event]
     M --> Q{Bounded queue}
     Q -->|Accepted| W[Background dispatcher]
     Q -->|Full| O[Overflow policy and metrics]
@@ -32,7 +32,7 @@ flowchart TD
     S --> H[File rotation or external collector]
 ```
 
-This diagram shows the planned end state. Step 1.6 adds opt-in AsyncLogger and one shared LogDispatcher per runtime. Enabled events snapshot the producer's timestamp, name, exception metadata and MDC before admission into a bounded queue. A single background worker dispatches accepted events to the existing composite appender. Synchronous mode is preserved. Step 1.7 makes queue capacity, overflow policy and bounded producer wait configurable and exposes queue-depth, peak, waiting-producer and admission metrics. Event-size limits, masking, rotation and bounded shutdown remain later steps. Filtering, event capture, and redaction occur on producer side before an event is enqueued. Formatting and sink I/O run on the worker in the asynchronous variant. Masking may incur CPU cost and needs limits and measurement.
+This diagram shows the planned end state. Step 1.6 adds opt-in AsyncLogger and one shared LogDispatcher per runtime. Enabled events snapshot the producer's timestamp, name, exception metadata and MDC before admission into a bounded queue. A single background worker dispatches accepted events to the existing composite appender. Synchronous mode is preserved. Step 1.7 makes queue capacity, overflow policy and bounded producer wait configurable and exposes queue-depth, peak, waiting-producer and admission metrics. Step 1.8 introduces finite field sizes, an MDC allowlist, known-pattern masking and bounded exception-tree snapshots on the producer. Rotation and bounded shutdown remain later steps. Filtering, event capture, and redaction occur on producer side before an event is enqueued. Formatting and sink I/O run on the worker in the asynchronous variant. Masking may incur CPU cost and needs limits and measurement.
 
 ## Planned low-level design
 
@@ -40,13 +40,15 @@ This diagram shows the planned end state. Step 1.6 adds opt-in AsyncLogger and o
 |---|---|
 | Logger | Public interface/facade (implemented in 1.1 as a contract) |
 | LogLevel | Severity order (implemented in 1.1) |
-| LogEvent | Immutable snapshot of time, severity, message, metadata and basic exception details (implemented in 1.2); size limits follow |
+| LogEvent | Immutable snapshot of time, severity, message, metadata and bounded exception details (implemented in 1.2 and extended in 1.8) |
 | SynchronousLogger | Concrete logger with fixed threshold and synchronous event delivery (implemented in 1.2) |
 | LogEventCapture | Shared producer-side event construction for synchronous and asynchronous loggers (implemented in 1.6) |
 | LoggerFactory | Resolve and reuse named loggers within one application-scoped runtime (implemented in 1.4) |
-| LoggingConfiguration | Immutable service name and threshold (implemented in 1.4); dynamic access follows in 1.9 |
+| LoggingConfiguration | Immutable service name, threshold and security policy (extended in 1.8); dynamic access follows in 1.9 |
 | CustomMDC | Thread-local immutable context map, scope restoration, Runnable/Callable/Executor propagation (implemented in 1.5) |
-| SensitiveDataMasker | Apply allowlist and redact configured patterns |
+| LogSecurityConfiguration | Immutable security policy with allowlisted MDC keys and hard ceilings on retained field sizes (1.8) |
+| SensitiveDataMasker | Apply allowlist, redact known patterns and replace oversized fields (1.8) |
+| ExceptionSnapshot / ExceptionDetails | Producer-side bounded immutable stack frames, causes and suppressed exceptions (1.8) |
 | LogFormatter | Strategy for JSON / plain text (implemented in 1.3) |
 | Appender | Strategy for output destination; implements Consumer to integrate with the synchronous logger (implemented in 1.3) |
 | CompositeAppender | Fan out to multiple destinations; own shared destination lifecycle and count failures (implemented in 1.4) |

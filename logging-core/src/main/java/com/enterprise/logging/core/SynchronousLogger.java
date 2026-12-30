@@ -25,6 +25,7 @@ public final class SynchronousLogger implements Logger {
     private final LogLevel threshold;
     private final Consumer<LogEvent> sink;
     private final Clock clock;
+    private final LogSecurityConfiguration security;
     private final AtomicLong sinkFailureCount = new AtomicLong();
 
     public SynchronousLogger(String serviceName, String name, LogLevel threshold,
@@ -34,11 +35,17 @@ public final class SynchronousLogger implements Logger {
 
     public SynchronousLogger(String serviceName, String name, LogLevel threshold,
                              Consumer<LogEvent> sink, Clock clock) {
+        this(serviceName, name, threshold, sink, clock, LogSecurityConfiguration.defaults());
+    }
+
+    public SynchronousLogger(String serviceName, String name, LogLevel threshold,
+                             Consumer<LogEvent> sink, Clock clock, LogSecurityConfiguration security) {
         this.serviceName = LogEventCapture.requireName(serviceName, "serviceName");
         this.name = LogEventCapture.requireName(name, "name");
         this.threshold = Objects.requireNonNull(threshold, "threshold");
         this.sink = Objects.requireNonNull(sink, "sink");
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.security = Objects.requireNonNull(security, "security");
     }
 
     @Override
@@ -59,7 +66,7 @@ public final class SynchronousLogger implements Logger {
             return;
         }
 
-        LogEvent event = LogEventCapture.capture(clock, level, serviceName, name, message, throwable);
+        LogEvent event = LogEventCapture.capture(clock, level, serviceName, name, message, throwable, security);
 
         try {
             sink.accept(event);
