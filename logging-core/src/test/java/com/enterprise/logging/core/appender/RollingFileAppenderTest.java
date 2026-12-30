@@ -1,5 +1,6 @@
 package com.enterprise.logging.core.appender;
 
+import com.enterprise.logging.api.Appender;
 import com.enterprise.logging.api.LogEvent;
 import com.enterprise.logging.api.LogLevel;
 import com.enterprise.logging.core.LoggingConfiguration;
@@ -136,7 +137,7 @@ class RollingFileAppenderTest {
         List<LogEvent> mirror = new ArrayList<>();
         try (LoggingRuntime runtime = new LoggingRuntime(
                 new LoggingConfiguration("policy-service", LogLevel.INFO),
-                List.of(appender(path, 4, 2, new MutableClock(NOW)), mirror::add))) {
+                List.<Appender>of(appender(path, 4, 2, new MutableClock(NOW)), mirror::add))) {
             runtime.getLogger("Policy").info("abc");
             runtime.getLogger("Policy").info("12345");
             assertEquals(1, runtime.getAppenderFailureCount());
