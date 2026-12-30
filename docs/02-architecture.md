@@ -32,7 +32,7 @@ flowchart TD
     S --> H[File rotation or external collector]
 ```
 
-This diagram shows the planned end state. Step 1.4 adds a managed application-scoped runtime, cached named loggers and synchronous fan-out to owned console/file appenders with independently configured formats. Level filtering and immutable event capture are already implemented (without MDC yet). Queueing, masking, rotation and bounded shutdown remain later steps. Filtering, event capture, and redaction occur on producer side before an event is enqueued. Formatting and sink I/O run on the worker in the asynchronous variant. Masking may incur CPU cost and needs limits and measurement.
+This diagram shows the planned end state. Step 1.5 adds CustomMDC, per-thread immutable context maps, scoped cleanup and explicit executor propagation. Each enabled log event captures the producer's context before synchronous fan-out through the managed runtime and cached loggers to console/file appenders. Queueing, masking, rotation and bounded shutdown remain later steps. Filtering, event capture, and redaction occur on producer side before an event is enqueued. Formatting and sink I/O run on the worker in the asynchronous variant. Masking may incur CPU cost and needs limits and measurement.
 
 ## Planned low-level design
 
@@ -44,7 +44,7 @@ This diagram shows the planned end state. Step 1.4 adds a managed application-sc
 | SynchronousLogger | Concrete logger with fixed threshold and synchronous event delivery (implemented in 1.2) |
 | LoggerFactory | Resolve and reuse named loggers within one application-scoped runtime (implemented in 1.4) |
 | LoggingConfiguration | Immutable service name and threshold (implemented in 1.4); dynamic access follows in 1.9 |
-| CustomMDC | Thread-local context and defensive snapshot |
+| CustomMDC | Thread-local immutable context map, scope restoration, Runnable/Callable/Executor propagation (implemented in 1.5) |
 | SensitiveDataMasker | Apply allowlist and redact configured patterns |
 | LogFormatter | Strategy for JSON / plain text (implemented in 1.3) |
 | Appender | Strategy for output destination; implements Consumer to integrate with the synchronous logger (implemented in 1.3) |

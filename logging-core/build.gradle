@@ -5,7 +5,7 @@ dependencies {
 // Run the educational example without adding a demo class to the library JAR.
 tasks.register('demo', JavaExec) {
     group = 'application'
-    description = 'Demonstrate named loggers sharing console and file appenders.'
+    description = 'Demonstrate request MDC and executor context propagation with shared appenders.'
     classpath = sourceSets.test.runtimeClasspath
     workingDir = project.projectDir
     mainClass = 'com.enterprise.logging.core.LoggingDemo'
