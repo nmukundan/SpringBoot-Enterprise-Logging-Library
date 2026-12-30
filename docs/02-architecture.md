@@ -32,7 +32,7 @@ flowchart TD
     S --> H[File rotation or external collector]
 ```
 
-This diagram shows the planned end state. Step 1.5 adds CustomMDC, per-thread immutable context maps, scoped cleanup and explicit executor propagation. Each enabled log event captures the producer's context before synchronous fan-out through the managed runtime and cached loggers to console/file appenders. Queueing, masking, rotation and bounded shutdown remain later steps. Filtering, event capture, and redaction occur on producer side before an event is enqueued. Formatting and sink I/O run on the worker in the asynchronous variant. Masking may incur CPU cost and needs limits and measurement.
+This diagram shows the planned end state. Step 1.6 adds opt-in AsyncLogger and one shared LogDispatcher per runtime. Enabled events snapshot the producer's timestamp, name, exception metadata and MDC before admission into a bounded queue. A single background worker dispatches accepted events to the existing composite appender. Synchronous mode is preserved. The baseline full-queue policy is drop-new; configurable overflow/backpressure, event-size limits, masking, rotation and bounded shutdown remain later steps. Filtering, event capture, and redaction occur on producer side before an event is enqueued. Formatting and sink I/O run on the worker in the asynchronous variant. Masking may incur CPU cost and needs limits and measurement.
 
 ## Planned low-level design
 
@@ -42,6 +42,7 @@ This diagram shows the planned end state. Step 1.5 adds CustomMDC, per-thread im
 | LogLevel | Severity order (implemented in 1.1) |
 | LogEvent | Immutable snapshot of time, severity, message, metadata and basic exception details (implemented in 1.2); size limits follow |
 | SynchronousLogger | Concrete logger with fixed threshold and synchronous event delivery (implemented in 1.2) |
+| LogEventCapture | Shared producer-side event construction for synchronous and asynchronous loggers (implemented in 1.6) |
 | LoggerFactory | Resolve and reuse named loggers within one application-scoped runtime (implemented in 1.4) |
 | LoggingConfiguration | Immutable service name and threshold (implemented in 1.4); dynamic access follows in 1.9 |
 | CustomMDC | Thread-local immutable context map, scope restoration, Runnable/Callable/Executor propagation (implemented in 1.5) |
@@ -50,10 +51,10 @@ This diagram shows the planned end state. Step 1.5 adds CustomMDC, per-thread im
 | Appender | Strategy for output destination; implements Consumer to integrate with the synchronous logger (implemented in 1.3) |
 | CompositeAppender | Fan out to multiple destinations; own shared destination lifecycle and count failures (implemented in 1.4) |
 | ConsoleAppender / FileAppender | Implement destination-specific I/O with a thread-safe per-destination strategy; one file appender per target (implemented in 1.3) |
-| AsyncLogger / LogDispatcher | Produce and consume events through bounded queue |
-| OverflowPolicy | Explicit behavior when queue is full |
+| AsyncLogger / LogDispatcher | Producer-side event capture and one shared bounded queue / background consumer per async runtime (implemented in 1.6) |
+| OverflowPolicy | Fixed drop-new baseline in 1.6; configurable policies and backpressure in 1.7 |
 | LoggingMetrics | Thread-safe health counters |
-| LoggingRuntime | Own factory and shared synchronous destinations, expose close and failure counters (implemented in 1.4); async drain and timeout follow |
+| LoggingRuntime | Own factory and destinations, select sync or async mode, orderly async drain in 1.6; bounded shutdown timeout in 1.10 |
 
 Concurrency contract: multiple application threads may log concurrently. Capture the MDC and caller thread name on the original thread. On executor/reactive boundaries explicitly propagate and restore context, and remove request-specific state when processing ends. Never rely on the dispatcher thread's ThreadLocal for request metadata.
 

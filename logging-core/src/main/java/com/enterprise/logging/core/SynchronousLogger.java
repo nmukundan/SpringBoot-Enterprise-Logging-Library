@@ -1,7 +1,5 @@
 package com.enterprise.logging.core;
 
-import com.enterprise.logging.api.CustomMDC;
-import com.enterprise.logging.api.ExceptionDetails;
 import com.enterprise.logging.api.LogEvent;
 import com.enterprise.logging.api.LogLevel;
 import com.enterprise.logging.api.Logger;
@@ -18,7 +16,7 @@ import java.util.function.Consumer;
  * The consumer must be thread-safe if this logger is used concurrently.
  * It must not recursively log through this logger. A slow consumer delays the
  * caller. Appender implements Consumer, so built-in appenders can be used
- * directly; asynchronous dispatch remains a later milestone.
+ * directly; use the opt-in asynchronous runtime for background delivery.
  */
 public final class SynchronousLogger implements Logger {
 
@@ -36,8 +34,8 @@ public final class SynchronousLogger implements Logger {
 
     public SynchronousLogger(String serviceName, String name, LogLevel threshold,
                              Consumer<LogEvent> sink, Clock clock) {
-        this.serviceName = requireName(serviceName, "serviceName");
-        this.name = requireName(name, "name");
+        this.serviceName = LogEventCapture.requireName(serviceName, "serviceName");
+        this.name = LogEventCapture.requireName(name, "name");
         this.threshold = Objects.requireNonNull(threshold, "threshold");
         this.sink = Objects.requireNonNull(sink, "sink");
         this.clock = Objects.requireNonNull(clock, "clock");
@@ -61,16 +59,7 @@ public final class SynchronousLogger implements Logger {
             return;
         }
 
-        LogEvent event = new LogEvent(
-                clock.instant(),
-                level,
-                serviceName,
-                name,
-                Thread.currentThread().getName(),
-                message,
-                CustomMDC.snapshot(),
-                throwable == null ? null : new ExceptionDetails(
-                        throwable.getClass().getName(), throwable.getMessage()));
+        LogEvent event = LogEventCapture.capture(clock, level, serviceName, name, message, throwable);
 
         try {
             sink.accept(event);
@@ -89,11 +78,4 @@ public final class SynchronousLogger implements Logger {
         return sinkFailureCount.get();
     }
 
-    private static String requireName(String value, String field) {
-        Objects.requireNonNull(value, field);
-        if (value.isBlank()) {
-            throw new IllegalArgumentException(field + " must not be blank");
-        }
-        return value;
-    }
 }

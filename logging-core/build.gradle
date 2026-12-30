@@ -13,3 +13,14 @@ tasks.register('demo', JavaExec) {
         languageVersion = JavaLanguageVersion.of(17)
     }
 }
+
+tasks.register('asyncDemo', JavaExec) {
+    group = 'application'
+    description = 'Demonstrate producer-consumer asynchronous logging with captured MDC.'
+    classpath = sourceSets.test.runtimeClasspath
+    workingDir = project.projectDir
+    mainClass = 'com.enterprise.logging.core.AsyncLoggingDemo'
+    javaLauncher = javaToolchains.launcherFor {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+}
