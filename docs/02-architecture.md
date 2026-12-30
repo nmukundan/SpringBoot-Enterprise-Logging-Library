@@ -32,7 +32,7 @@ flowchart TD
     S --> H[File rotation or external collector]
 ```
 
-This diagram shows the planned end state. Step 1.3 implements the logger facade, level filtering, immutable event capture (without MDC yet) and synchronous dispatch through console/file appenders using configurable plain-text or JSON formatters. Queueing, masking, rotation and runtime lifecycle management remain later steps. Filtering, event capture, and redaction occur on producer side before an event is enqueued. Formatting and sink I/O run on the worker in the asynchronous variant. Masking may incur CPU cost and needs limits and measurement.
+This diagram shows the planned end state. Step 1.4 adds a managed application-scoped runtime, cached named loggers and synchronous fan-out to owned console/file appenders with independently configured formats. Level filtering and immutable event capture are already implemented (without MDC yet). Queueing, masking, rotation and bounded shutdown remain later steps. Filtering, event capture, and redaction occur on producer side before an event is enqueued. Formatting and sink I/O run on the worker in the asynchronous variant. Masking may incur CPU cost and needs limits and measurement.
 
 ## Planned low-level design
 
@@ -42,17 +42,18 @@ This diagram shows the planned end state. Step 1.3 implements the logger facade,
 | LogLevel | Severity order (implemented in 1.1) |
 | LogEvent | Immutable snapshot of time, severity, message, metadata and basic exception details (implemented in 1.2); size limits follow |
 | SynchronousLogger | Concrete logger with fixed threshold and synchronous event delivery (implemented in 1.2) |
-| LoggerFactory | Resolve and reuse logger instances |
-| LoggingConfiguration | Immutable configuration snapshot or atomic runtime level access |
+| LoggerFactory | Resolve and reuse named loggers within one application-scoped runtime (implemented in 1.4) |
+| LoggingConfiguration | Immutable service name and threshold (implemented in 1.4); dynamic access follows in 1.9 |
 | CustomMDC | Thread-local context and defensive snapshot |
 | SensitiveDataMasker | Apply allowlist and redact configured patterns |
 | LogFormatter | Strategy for JSON / plain text (implemented in 1.3) |
 | Appender | Strategy for output destination; implements Consumer to integrate with the synchronous logger (implemented in 1.3) |
+| CompositeAppender | Fan out to multiple destinations; own shared destination lifecycle and count failures (implemented in 1.4) |
 | ConsoleAppender / FileAppender | Implement destination-specific I/O with a thread-safe per-destination strategy; one file appender per target (implemented in 1.3) |
 | AsyncLogger / LogDispatcher | Produce and consume events through bounded queue |
 | OverflowPolicy | Explicit behavior when queue is full |
 | LoggingMetrics | Thread-safe health counters |
-| LoggingRuntime | Own dispatch lifecycle and close resources |
+| LoggingRuntime | Own factory and shared synchronous destinations, expose close and failure counters (implemented in 1.4); async drain and timeout follow |
 
 Concurrency contract: multiple application threads may log concurrently. Capture the MDC and caller thread name on the original thread. On executor/reactive boundaries explicitly propagate and restore context, and remove request-specific state when processing ends. Never rely on the dispatcher thread's ThreadLocal for request metadata.
 
@@ -61,6 +62,7 @@ Concurrency contract: multiple application threads may log concurrently. Capture
 - Facade: `Logger` hides I/O and queue details.
 - Strategy: pluggable appenders, formatters and overflow policies.
 - Factory: named loggers are obtained from a configured runtime.
+- Composite: one Appender represents multiple child destinations, each receiving the same immutable event.
 - Producer-consumer: bounded handoff between application and dispatcher.
 - Singleton-like lifecycle: one managed runtime per configured application, rather than one global singleton across distributed processes.
 - Adapter: Phase 2 integrates existing logging frameworks without replacing the independent Core Java implementation.

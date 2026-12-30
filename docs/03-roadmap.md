@@ -4,8 +4,8 @@
 
 - [x] 1.1 — Gradle foundation, requirements, architecture and initial API contracts (merged; build confirmed by user).
 - [x] 1.2 — Immutable LogEvent, level filtering and first concrete logger (merged; build confirmed by user).
-- [x] 1.3 — Console/file appenders, plain-text/JSON formatters (implemented in this change; CI verification required).
-- [ ] 1.4 — Factory, Strategy, Facade and managed shared runtime patterns.
+- [x] 1.3 — Console/file appenders, plain-text/JSON formatters (merged; build confirmed by user).
+- [x] 1.4 — Factory, Strategy, Facade, Composite and managed shared runtime patterns (implemented in this change; CI verification required).
 - [ ] 1.5 — Custom MDC using ThreadLocal; context cleanup and propagation.
 - [ ] 1.6 — Asynchronous producer-consumer logging.
 - [ ] 1.7 — Bounded queue, backpressure, overflow policies and counters.
