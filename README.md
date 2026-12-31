@@ -4,7 +4,7 @@ An interview-oriented Java logging library for multiple microservices. Phase 1 b
 
 ## Current milestone
 
-Phase 1.10 — per-destination failure metrics, bounded graceful shutdown, explicit timeout/abandonment reporting.
+Phase 1.11 — concurrent correctness, saturation and shutdown-race stress tests; repeatable performance harness and CI smoke report.
 
 - Java 17 and Gradle multi-project build
 - `logging-api`: public `Logger`, `LogLevel`, immutable `LogEvent` and `ExceptionDetails`, `Appender` and `LogFormatter` contracts, and `CustomMDC`
@@ -41,6 +41,8 @@ Run `./gradlew :logging-core:rollingDemo` (or `.\gradlew.bat :logging-core:rolli
 
 Run `./gradlew :logging-core:shutdownDemo` (or `.\gradlew.bat :logging-core:shutdownDemo` in PowerShell). It demonstrates ordinary destination failure isolation, safe per-destination counters (`runtime.getAppenderMetrics()`), and bounded shutdown of a stalled asynchronous destination. On timeout pending queue entries are discarded and counted; an in-flight write may finish later. The runtime never forcibly kills threads or closes a destination concurrently with an accepted write. Check the returned ShutdownResult before deciding whether shutdown succeeded. Synchronous application threads can still block in a slow sink; use async mode to isolate application latency.
 
+Run `./gradlew :logging-core:performanceDemo` (or `.\gradlew.bat :logging-core:performanceDemo` in PowerShell) to compare disabled filtering, synchronous fast JSON formatting, asynchronous fast delivery and asynchronous overload. Defaults: four producers, 5000 calls each, three measured rounds after warmup. Customize with `--args="8 10000 3"` (producers, calls per producer, rounds). The CSV and environment report are written to `logging-core/build/reports/performance/`. CI runs a smaller workload and uploads the report; timings are informational, accounting failures fail the build. No production latency SLA is asserted.
+
 API tests only: `./gradlew :logging-api:test` (or `.\gradlew.bat :logging-api:test` on Windows).
 The reports are under each module’s `build/reports/tests/test/index.html`.
 
@@ -53,6 +55,6 @@ Inspect the API's runtime dependency graph:
 
 ## Learning guide
 
-Start with [Requirements](docs/01-requirements.md), then [Architecture](docs/02-architecture.md), [Roadmap](docs/03-roadmap.md), [Step 1.1 walkthrough](docs/04-phase-1.1-foundation.md), [Step 1.2 walkthrough](docs/05-phase-1.2-log-event.md), [Step 1.3 walkthrough](docs/06-phase-1.3-appenders-formatters.md), [Step 1.4 walkthrough](docs/07-phase-1.4-factory-shared-runtime.md), [Step 1.5 walkthrough](docs/08-phase-1.5-custom-mdc.md), [Step 1.6 walkthrough](docs/09-phase-1.6-async-logging.md), [Step 1.7 walkthrough](docs/10-phase-1.7-backpressure-overflow.md), [Step 1.8 walkthrough](docs/11-phase-1.8-security-exceptions.md), [Step 1.9 walkthrough](docs/12-phase-1.9-rotation-dynamic-levels.md), and [Step 1.10 walkthrough and interview questions](docs/13-phase-1.10-failure-shutdown.md).
+Start with [Requirements](docs/01-requirements.md), then [Architecture](docs/02-architecture.md), [Roadmap](docs/03-roadmap.md), [Step 1.1 walkthrough](docs/04-phase-1.1-foundation.md), [Step 1.2 walkthrough](docs/05-phase-1.2-log-event.md), [Step 1.3 walkthrough](docs/06-phase-1.3-appenders-formatters.md), [Step 1.4 walkthrough](docs/07-phase-1.4-factory-shared-runtime.md), [Step 1.5 walkthrough](docs/08-phase-1.5-custom-mdc.md), [Step 1.6 walkthrough](docs/09-phase-1.6-async-logging.md), [Step 1.7 walkthrough](docs/10-phase-1.7-backpressure-overflow.md), [Step 1.8 walkthrough](docs/11-phase-1.8-security-exceptions.md), [Step 1.9 walkthrough](docs/12-phase-1.9-rotation-dynamic-levels.md), [Step 1.10 walkthrough](docs/13-phase-1.10-failure-shutdown.md), and [Step 1.11 walkthrough and interview questions](docs/14-phase-1.11-concurrency-performance.md).
 
 Each later step will extend the source code and knowledge base. No production logging or audit-delivery guarantees are claimed at this milestone.
