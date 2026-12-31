@@ -33,7 +33,7 @@ flowchart TD
     S --> H[File rotation or external collector]
 ```
 
-This diagram shows the planned end state. Step 1.6 adds opt-in AsyncLogger and one shared LogDispatcher per runtime. Enabled events snapshot the producer's timestamp, name, exception metadata and MDC before admission into a bounded queue. A single background worker dispatches accepted events to the existing composite appender. Synchronous mode is preserved. Step 1.7 makes queue capacity, overflow policy and bounded producer wait configurable and exposes queue-depth, peak, waiting-producer and admission metrics. Step 1.8 introduces finite field sizes, an MDC allowlist, known-pattern masking and bounded exception-tree snapshots on the producer. Step 1.9 adds runtime-local default and named log-level overrides and opt-in rolling files with size/time rotation and count-based retention. Bounded shutdown remains Step 1.10. Filtering, event capture, and redaction occur on producer side before an event is enqueued. Formatting and sink I/O run on the worker in the asynchronous variant. Masking may incur CPU cost and needs limits and measurement.
+This diagram shows the planned end state. Step 1.6 adds opt-in AsyncLogger and one shared LogDispatcher per runtime. Enabled events snapshot the producer's timestamp, name, exception metadata and MDC before admission into a bounded queue. A single background worker dispatches accepted events to the existing composite appender. Synchronous mode is preserved. Step 1.7 makes queue capacity, overflow policy and bounded producer wait configurable and exposes queue-depth, peak, waiting-producer and admission metrics. Step 1.8 introduces finite field sizes, an MDC allowlist, known-pattern masking and bounded exception-tree snapshots on the producer. Step 1.9 adds runtime-local default and named log-level overrides and opt-in rolling files with size/time rotation and count-based retention. Step 1.10 bounds caller shutdown waiting, reports abandoned queued events and in-flight work, and adds per-destination failure metrics. Filtering, event capture, and redaction occur on producer side before an event is enqueued. Formatting and sink I/O run on the worker in the asynchronous variant. Masking may incur CPU cost and needs limits and measurement.
 
 ## Planned low-level design
 
@@ -53,13 +53,15 @@ This diagram shows the planned end state. Step 1.6 adds opt-in AsyncLogger and o
 | ExceptionSnapshot / ExceptionDetails | Producer-side bounded immutable stack frames, causes and suppressed exceptions (1.8) |
 | LogFormatter | Strategy for JSON / plain text (implemented in 1.3) |
 | Appender | Strategy for output destination; implements Consumer to integrate with the synchronous logger (implemented in 1.3) |
-| CompositeAppender | Fan out to multiple destinations; own shared destination lifecycle and count failures (implemented in 1.4) |
+| CompositeAppender | Fan out to multiple destinations; own shared destination lifecycle and count failures per destination (1.4, 1.10) |
 | ConsoleAppender / FileAppender | Implement destination-specific I/O with a thread-safe per-destination strategy; one file appender per target (implemented in 1.3) |
 | RollingFileAppender / RollingFileConfiguration | Optional UTF-8 byte-size and UTC time-bucket rotation with archive-count retention (1.9) |
 | AsyncLogger / LogDispatcher | Producer-side event capture and one shared bounded queue / background consumer per async runtime (implemented in 1.6) |
 | AsyncLoggingConfiguration / OverflowPolicy | Immutable capacity, timeout and overflow strategy (DROP_NEW, BLOCK_WITH_TIMEOUT, WAIT_FOR_WARN_ERROR; implemented in 1.7) |
-| AsyncQueueMetrics | Coherent point-in-time queue health and admission outcome snapshot (implemented in 1.7); external metrics integration in Phase 2 |
-| LoggingRuntime | Own factory and destinations, select sync or async mode, orderly async drain in 1.6; bounded shutdown timeout in 1.10 |
+| AsyncQueueMetrics | Coherent point-in-time queue health, admission and dispatch outcome snapshot (1.7, 1.10); external metrics integration in Phase 2 |
+| ShutdownResult / SynchronousShutdown / ShutdownSupport | Report bounded shutdown outcome; one daemon sync closer, monotonic wait budget (1.10) |
+| AppenderMetrics | Safe index-based write/close outcome counters (1.10) |
+| LoggingRuntime | Own factory and destinations, select sync or async mode, bounded shutdown in 1.10 |
 
 Concurrency contract: multiple application threads may log concurrently. Capture the MDC and caller thread name on the original thread. On executor/reactive boundaries explicitly propagate and restore context, and remove request-specific state when processing ends. Never rely on the dispatcher thread's ThreadLocal for request metadata.
 

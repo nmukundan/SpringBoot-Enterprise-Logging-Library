@@ -7,6 +7,9 @@ import java.util.function.Consumer;
  * Implementations must support concurrent append calls and coordinate
  * append with resource closure where applicable. Delivery failures should
  * be reported as runtime exceptions so the logger can isolate and count them.
+ * Implementations must bound their I/O and resource-close operations where
+ * possible; Java cannot forcibly stop an uncooperative destination safely.
+ * Do not recursively log through the owning runtime or shut it down in callbacks.
  *
  * Extending Consumer preserves interoperability with existing loggers.
  */
