@@ -111,6 +111,19 @@ The original illustrative target is 5,000 delivered small events/second with a f
 
 For a real deployment, repeat with actual appenders, event distributions, producer counts, heap limits, GC settings and container CPU limits; use a profiler/JFR or a rigorous JMH benchmark for deeper microbenchmarking. A bounded queue plus bounded retained event fields limits queued payload, but is not a JVM memory guarantee. No heap/GC budget, production load SLA, or real collector bottleneck is certified by this harness.
 
+## Recorded CI smoke baseline
+
+Historical measurement from [GitHub Actions run 52883126145](https://github.com/nmukundan/SpringBoot-Enterprise-Logging-Library/actions/runs/52883126145) (2 producers × 1,000 calls, one measured round following warmup; OpenJDK 17.0.21.1, Linux amd64, four reported processors, max heap approximately 4.19 GB).
+
+| Scenario | Attempted | Delivered | Full drops | Attempt rate/s | Delivered rate/s | p95 call (µs) | Queue peak |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| FILTERED | 2,000 | 0 | 0 | 4,599,266.0 | 0.0 | 0.321 | 0 |
+| SYNC_FAST | 2,000 | 2,000 | 0 | 16,778.5 | 16,727.3 | 230.122 | 0 |
+| ASYNC_FAST | 2,000 | 2,000 | 0 | 86,524.9 | 84,062.8 | 27.662 | 353 |
+| ASYNC_OVERLOAD | 2,000 | 96 | 1,904 | 95,438.2 | 1,641.2 | 25.228 | 64 |
+
+All four scenarios had zero dispatch failures. The fast asynchronous case met the illustrative small-message/fast-sink targets in this short controlled run; the overload case dropped 95.2% of attempts despite fast caller latency. The run confirms the reporting mechanism and demonstrates the trade-off, not a production SLA, statistically rigorous comparison, or sustained capacity claim. Different machines and runs can give substantially different results. The original CSV/environment report was uploaded with seven-day retention; the historical table above remains in this document.
+
 ## 4. Interview Q&A
 
 **How do you prove thread safety?** Check unique identities, MDC isolation, per-producer order, immutable events and conservation under multiple producers; deterministic stress tests supplement code inspection and do not prove all possible schedules.
