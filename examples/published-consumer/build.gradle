@@ -1,0 +1,76 @@
+plugins {
+    id 'application'
+}
+
+def libraryVersion = providers.gradleProperty('libraryVersion').orElse('0.1.0-SNAPSHOT').get()
+def useArtifactory = providers.gradleProperty('useArtifactory').map { it.toBoolean() }.orElse(false).get()
+def useMavenLocal = providers.gradleProperty('useMavenLocal').map { it.toBoolean() }.orElse(false).get()
+if (useArtifactory && useMavenLocal) {
+    throw new GradleException('Select only one repository')
+}
+def remote = null
+if (useArtifactory) {
+    def rawUrl = providers.environmentVariable('ARTIFACTORY_URL').orNull
+    def username = providers.environmentVariable('ARTIFACTORY_USERNAME').orNull
+    def token = providers.environmentVariable('ARTIFACTORY_TOKEN').orNull
+    if ([rawUrl, username, token].any { it == null || it.isBlank() }) {
+        throw new GradleException('Set ARTIFACTORY_URL, ARTIFACTORY_USERNAME and ARTIFACTORY_TOKEN externally')
+    }
+    URI endpoint
+    try {
+        endpoint = new URI(rawUrl)
+    } catch (java.net.URISyntaxException ignored) {
+        throw new GradleException('ARTIFACTORY_URL must be a valid HTTPS Maven repository URL')
+    }
+    if (!'https'.equalsIgnoreCase(endpoint.scheme) || endpoint.host == null
+            || endpoint.userInfo != null || endpoint.query != null || endpoint.fragment != null
+            || !endpoint.path || endpoint.path == '/') {
+        throw new GradleException('ARTIFACTORY_URL must be an HTTPS Maven repository URL without embedded credentials')
+    }
+    remote = [endpoint: endpoint, username: username, token: token]
+}
+
+repositories {
+    if (useMavenLocal) {
+        mavenLocal()
+    } else {
+        maven {
+            name = useArtifactory ? 'artifactory' : 'verification'
+            url = useArtifactory ? remote.endpoint : file('../../build/maven-repository').toURI()
+            if (useArtifactory) {
+                credentials {
+                    username = remote.username
+                    password = remote.token
+                }
+            }
+            content {
+                includeGroup 'com.enterprise.logging'
+            }
+            // Prove that the Maven POM works without Gradle module metadata.
+            metadataSources {
+                mavenPom()
+                ignoreGradleMetadataRedirection()
+            }
+        }
+    }
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+}
+
+dependencies {
+    // No project(...) dependency and no explicit logging-api dependency.
+    // The core POM supplies the same-version API transitively.
+    implementation('com.enterprise.logging:logging-core:' + libraryVersion)
+}
+
+application {
+    mainClass = 'com.enterprise.logging.consumer.PolicyConsumer'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}

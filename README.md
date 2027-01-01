@@ -4,7 +4,7 @@ An interview-oriented Java logging library for multiple microservices. Phase 1 b
 
 ## Current milestone
 
-Phase 1.11 — concurrent correctness, saturation and shutdown-race stress tests; repeatable performance harness and CI smoke report.
+Phase 1.12 — versioned Maven artifacts and verification from an independent Java application; optional JFrog Artifactory publication.
 
 - Java 17 and Gradle multi-project build
 - `logging-api`: public `Logger`, `LogLevel`, immutable `LogEvent` and `ExceptionDetails`, `Appender` and `LogFormatter` contracts, and `CustomMDC`
@@ -53,8 +53,21 @@ Inspect the API's runtime dependency graph:
 ./gradlew :logging-core:dependencies --configuration runtimeClasspath
 ```
 
+## Publish and consume the library
+
+Publish both modules into an isolated Maven repository and inspect the generated JARs and POMs:
+
+```bash
+./gradlew -PlibraryVersion=0.1.0 verifyPublishedArtifacts
+./gradlew -p examples/published-consumer -PlibraryVersion=0.1.0 --refresh-dependencies clean run
+```
+
+The consumer is a separate Gradle build with no project dependency. Its only library dependency is `com.enterprise.logging:logging-core:0.1.0`, which brings in the same version of `logging-api` transitively. Omit the version property in both commands to use the default `0.1.0-SNAPSHOT`. The repository lives under `build/maven-repository`; a root clean removes it. Use `./gradlew publishToMavenLocal` to publish to the local Maven cache instead, and `-PuseMavenLocal=true` on the consumer.
+
+See [Step 1.12](docs/15-phase-1.12-publishing-consumption.md) for the optional Artifactory configuration, distribution flow and interview questions. No remote upload happens by default.
+
 ## Learning guide
 
-Start with [Requirements](docs/01-requirements.md), then [Architecture](docs/02-architecture.md), [Roadmap](docs/03-roadmap.md), [Step 1.1 walkthrough](docs/04-phase-1.1-foundation.md), [Step 1.2 walkthrough](docs/05-phase-1.2-log-event.md), [Step 1.3 walkthrough](docs/06-phase-1.3-appenders-formatters.md), [Step 1.4 walkthrough](docs/07-phase-1.4-factory-shared-runtime.md), [Step 1.5 walkthrough](docs/08-phase-1.5-custom-mdc.md), [Step 1.6 walkthrough](docs/09-phase-1.6-async-logging.md), [Step 1.7 walkthrough](docs/10-phase-1.7-backpressure-overflow.md), [Step 1.8 walkthrough](docs/11-phase-1.8-security-exceptions.md), [Step 1.9 walkthrough](docs/12-phase-1.9-rotation-dynamic-levels.md), [Step 1.10 walkthrough](docs/13-phase-1.10-failure-shutdown.md), and [Step 1.11 walkthrough and interview questions](docs/14-phase-1.11-concurrency-performance.md).
+Start with [Requirements](docs/01-requirements.md), then [Architecture](docs/02-architecture.md), [Roadmap](docs/03-roadmap.md), [Step 1.1 walkthrough](docs/04-phase-1.1-foundation.md), [Step 1.2 walkthrough](docs/05-phase-1.2-log-event.md), [Step 1.3 walkthrough](docs/06-phase-1.3-appenders-formatters.md), [Step 1.4 walkthrough](docs/07-phase-1.4-factory-shared-runtime.md), [Step 1.5 walkthrough](docs/08-phase-1.5-custom-mdc.md), [Step 1.6 walkthrough](docs/09-phase-1.6-async-logging.md), [Step 1.7 walkthrough](docs/10-phase-1.7-backpressure-overflow.md), [Step 1.8 walkthrough](docs/11-phase-1.8-security-exceptions.md), [Step 1.9 walkthrough](docs/12-phase-1.9-rotation-dynamic-levels.md), [Step 1.10 walkthrough](docs/13-phase-1.10-failure-shutdown.md), [Step 1.11 walkthrough and interview questions](docs/14-phase-1.11-concurrency-performance.md), and [Step 1.12 walkthrough](docs/15-phase-1.12-publishing-consumption.md).
 
 Each later step will extend the source code and knowledge base. No production logging or audit-delivery guarantees are claimed at this milestone.
