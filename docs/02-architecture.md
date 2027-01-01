@@ -33,7 +33,7 @@ flowchart TD
     S --> H[File rotation or external collector]
 ```
 
-This diagram shows the planned end state. Step 1.6 adds opt-in AsyncLogger and one shared LogDispatcher per runtime. Enabled events snapshot the producer's timestamp, name, exception metadata and MDC before admission into a bounded queue. A single background worker dispatches accepted events to the existing composite appender. Synchronous mode is preserved. Step 1.7 makes queue capacity, overflow policy and bounded producer wait configurable and exposes queue-depth, peak, waiting-producer and admission metrics. Step 1.8 introduces finite field sizes, an MDC allowlist, known-pattern masking and bounded exception-tree snapshots on the producer. Step 1.9 adds runtime-local default and named log-level overrides and opt-in rolling files with size/time rotation and count-based retention. Step 1.10 bounds caller shutdown waiting, reports abandoned queued events and in-flight work, and adds per-destination failure metrics. Filtering, event capture, and redaction occur on producer side before an event is enqueued. Formatting and sink I/O run on the worker in the asynchronous variant. Masking may incur CPU cost and needs limits and measurement.
+This diagram shows the planned end state. Step 1.6 adds opt-in AsyncLogger and one shared LogDispatcher per runtime. Enabled events snapshot the producer's timestamp, name, exception metadata and MDC before admission into a bounded queue. A single background worker dispatches accepted events to the existing composite appender. Synchronous mode is preserved. Step 1.7 makes queue capacity, overflow policy and bounded producer wait configurable and exposes queue-depth, peak, waiting-producer and admission metrics. Step 1.8 introduces finite field sizes, an MDC allowlist, known-pattern masking and bounded exception-tree snapshots on the producer. Step 1.9 adds runtime-local default and named log-level overrides and opt-in rolling files with size/time rotation and count-based retention. Step 1.10 bounds caller shutdown waiting, reports abandoned queued events and in-flight work, and adds per-destination failure metrics. Filtering, event capture, and redaction occur on producer side before an event is enqueued. Formatting and sink I/O run on the worker in the asynchronous variant. Masking may incur CPU cost. Step 1.11 stresses the shared runtime and measures full producer-call latency, attempted/delivered throughput, drain and saturation with a comparative harness and CI smoke report.
 
 ## Planned low-level design
 
@@ -64,6 +64,10 @@ This diagram shows the planned end state. Step 1.6 adds opt-in AsyncLogger and o
 | LoggingRuntime | Own factory and destinations, select sync or async mode, bounded shutdown in 1.10 |
 
 Concurrency contract: multiple application threads may log concurrently. Capture the MDC and caller thread name on the original thread. On executor/reactive boundaries explicitly propagate and restore context, and remove request-specific state when processing ends. Never rely on the dispatcher thread's ThreadLocal for request metadata.
+
+## Verification
+
+The core test suite covers contracts, event isolation, sink I/O, MDC propagation, failure injection, rotation, level updates and shutdown. Step 1.11 adds eight-producer ordered-delivery, saturated-queue and shutdown-race tests, plus a separate performance harness. Timing is informational, while exact event accounting and queue bounds are assertions. See [Step 1.11](14-phase-1.11-concurrency-performance.md).
 
 ## Design patterns
 

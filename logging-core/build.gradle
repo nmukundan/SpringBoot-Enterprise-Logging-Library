@@ -68,3 +68,14 @@ tasks.register('shutdownDemo', JavaExec) {
         languageVersion = JavaLanguageVersion.of(17)
     }
 }
+
+tasks.register('performanceDemo', JavaExec) {
+    group = 'verification'
+    description = 'Measure producer latency, delivery throughput and overload behavior.'
+    classpath = sourceSets.test.runtimeClasspath
+    workingDir = project.projectDir
+    mainClass = 'com.enterprise.logging.core.PerformanceDemo'
+    javaLauncher = javaToolchains.launcherFor {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+}

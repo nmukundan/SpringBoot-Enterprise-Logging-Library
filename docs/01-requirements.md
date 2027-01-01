@@ -40,9 +40,9 @@ One reusable Java library embedded as a JAR inside each service process, not a s
 | NFR-11 | Testability | Deterministic unit tests, concurrency tests, failure injection and repeatable load tests |
 | NFR-12 | Maintainability | Semantic versioning, documentation, CI and backwards-compatible API changes |
 
-## Proposed performance targets (not yet measured)
+## Proposed performance targets and measurement
 
-Illustrative interview design targets, subject to workload and hardware benchmarking in Step 1.11: support at least 5,000 events/second per instance for small messages and a fast sink; keep normal producer p95 enqueue latency below 1 ms. Start with 10,000 queue slots; adjust using measured event size, throughput, and memory budget. A count-bounded queue alone does not bound memory if individual messages/context/exception details are unbounded. These are acceptance hypotheses, not SLA or current capability.
+Illustrative interview design targets, subject to workload and hardware benchmarking with the Step 1.11 harness: support at least 5,000 events/second per instance for small messages and a fast sink; keep normal asynchronous producer p95 logging-call latency (including capture, masking and admission) below 1 ms. Start with 10,000 queue slots; adjust using measured event size, throughput, and memory budget. A count-bounded queue alone does not bound memory if individual messages/context/exception details are unbounded. The Phase 1.11 benchmark records attempted and fully delivered events per second, p50/p95/p99 producer-call latency, drain duration and loss/queue metrics. CI uses a small smoke workload and archives the CSV; these targets are acceptance hypotheses, not a pass/fail threshold or production SLA. Validate on representative hardware, sink and workload.
 
 ## Explicit trade-offs
 

@@ -20,3 +20,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Build and test
         run: ./gradlew --no-daemon clean build
+      - name: Performance smoke (informational timing, required accounting)
+        run: ./gradlew --no-daemon :logging-core:performanceDemo --args="2 1000 1"
+      - name: Upload performance smoke report
+        uses: actions/upload-artifact@v4
+        with:
+          name: logging-performance-smoke
+          path: logging-core/build/reports/performance/
+          retention-days: 7
