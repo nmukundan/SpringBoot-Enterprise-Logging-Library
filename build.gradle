@@ -2,9 +2,15 @@ plugins {
     id 'base'
 }
 
+// Both modules use one explicitly selectable Maven version.
+def libraryVersion = providers.gradleProperty('libraryVersion').orElse('0.1.0-SNAPSHOT').get()
+if (!(libraryVersion ==~ /(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-SNAPSHOT)?/)) {
+    throw new GradleException('libraryVersion must be MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-SNAPSHOT')
+}
+
 allprojects {
     group = 'com.enterprise.logging'
-    version = '0.1.0-SNAPSHOT'
+    version = libraryVersion
     repositories {
         mavenCentral()
     }
@@ -31,5 +37,173 @@ subprojects {
 
     tasks.withType(JavaCompile).configureEach {
         options.encoding = 'UTF-8'
+    }
+}
+
+
+// Remote deployment is deliberately opt-in. Ordinary builds never upload.
+def enableArtifactory = providers.gradleProperty('publishToArtifactory')
+        .map { it.toBoolean() }.orElse(false).get()
+def remote = null
+if (enableArtifactory) {
+    def rawUrl = providers.environmentVariable('ARTIFACTORY_URL').orNull
+    def username = providers.environmentVariable('ARTIFACTORY_USERNAME').orNull
+    def token = providers.environmentVariable('ARTIFACTORY_TOKEN').orNull
+    if ([rawUrl, username, token].any { it == null || it.isBlank() }) {
+        throw new GradleException('Set ARTIFACTORY_URL, ARTIFACTORY_USERNAME and ARTIFACTORY_TOKEN externally')
+    }
+    URI endpoint
+    try {
+        endpoint = new URI(rawUrl)
+    } catch (java.net.URISyntaxException ignored) {
+        throw new GradleException('ARTIFACTORY_URL must be a valid HTTPS Maven repository URL')
+    }
+    if (!'https'.equalsIgnoreCase(endpoint.scheme) || endpoint.host == null
+            || endpoint.userInfo != null || endpoint.query != null || endpoint.fragment != null
+            || !endpoint.path || endpoint.path == '/') {
+        throw new GradleException('ARTIFACTORY_URL must be an HTTPS Maven repository URL without embedded credentials')
+    }
+    remote = [endpoint: endpoint, username: username, token: token]
+}
+
+def verificationRepository = rootProject.layout.buildDirectory.dir('maven-repository')
+def publishedModules = [project(':logging-api'), project(':logging-core')]
+
+configure(publishedModules) {
+    apply plugin: 'maven-publish'
+    java {
+        withSourcesJar()
+    }
+    publishing {
+        publications {
+            mavenJava(MavenPublication) {
+                from components.java
+                artifactId = project.name
+                pom {
+                    name = project.name
+                    description = project.name == 'logging-api'
+                            ? 'Public Core Java logging contracts and contextual logging API'
+                            : 'Reusable Core Java logging engine with structured and asynchronous logging'
+                    url = 'https://github.com/nmukundan/SpringBoot-Enterprise-Logging-Library'
+                }
+            }
+        }
+        repositories {
+            maven {
+                name = 'verification'
+                url = verificationRepository.get().asFile.toURI()
+            }
+            if (remote != null) {
+                maven {
+                    name = 'artifactory'
+                    url = remote.endpoint
+                    credentials {
+                        username = remote.username
+                        password = remote.token
+                    }
+                }
+            }
+        }
+    }
+}
+
+tasks.register('publishVerification') {
+    group = 'publishing'
+    description = 'Publish both modules to the isolated build/maven-repository.'
+    dependsOn publishedModules.collect { it.path + ':publishMavenJavaPublicationToVerificationRepository' }
+}
+
+tasks.register('publishArtifactory') {
+    group = 'publishing'
+    description = 'Explicitly publish both modules to an externally configured Artifactory repository.'
+    if (enableArtifactory) {
+        dependsOn publishedModules.collect { it.path + ':publishMavenJavaPublicationToArtifactoryRepository' }
+    } else {
+        doLast {
+            throw new GradleException('Remote publishing is disabled; use -PpublishToArtifactory=true with external credentials')
+        }
+    }
+}
+
+if (enableArtifactory) {
+    // API first, then core (whose POM depends on API at the same version).
+    publishedModules.each { module ->
+        module.tasks.named('publishMavenJavaPublicationToArtifactoryRepository') {
+            dependsOn ':logging-api:check', ':logging-core:check'
+        }
+    }
+    project(':logging-core').tasks.named('publishMavenJavaPublicationToArtifactoryRepository') {
+        mustRunAfter ':logging-api:publishMavenJavaPublicationToArtifactoryRepository'
+    }
+}
+
+// Verify published Maven files, not just project output directories.
+tasks.register('verifyPublishedArtifacts') {
+    group = 'verification'
+    description = 'Verify versioned JAR contents, source archives and Maven dependency metadata.'
+    dependsOn 'publishVerification'
+    doLast {
+        publishedModules.each { module ->
+            def folder = new File(verificationRepository.get().asFile,
+                    module.group.toString().replace('.', '/') + '/' + module.name + '/' + module.version)
+            def artifacts = folder.listFiles()?.findAll { it.isFile() } ?: []
+            def binaries = artifacts.findAll {
+                it.name.endsWith('.jar') && !it.name.endsWith('-sources.jar')
+            }.sort { it.name }
+            def sources = artifacts.findAll { it.name.endsWith('-sources.jar') }.sort { it.name }
+            def poms = artifacts.findAll { it.name.endsWith('.pom') }.sort { it.name }
+            if (!binaries || !sources || !poms) {
+                throw new GradleException('Missing publication files for ' + module.name)
+            }
+            def binary = binaries.last()
+            def source = sources.last()
+            def pomFile = poms.last()
+            def className = module.name == 'logging-api'
+                    ? 'com/enterprise/logging/api/Logger'
+                    : 'com/enterprise/logging/core/LoggingRuntime'
+
+            new java.util.zip.ZipFile(binary).withCloseable { jar ->
+                if (jar.getEntry(className + '.class') == null) {
+                    throw new GradleException('Expected class missing from ' + module.name + ' binary')
+                }
+                if (jar.entries().toList().any { it.name ==~ /.*(?:Test|Demo)(?:\$.*)?\.class/ }) {
+                    throw new GradleException('Test/demo class leaked into ' + module.name + ' binary')
+                }
+                if (module.name == 'logging-core' && jar.getEntry('com/enterprise/logging/api/Logger.class') != null) {
+                    throw new GradleException('Core must declare the API dependency, not embed its classes')
+                }
+            }
+            new java.util.zip.ZipFile(source).withCloseable { jar ->
+                if (jar.getEntry(className + '.java') == null) {
+                    throw new GradleException('Expected source missing from ' + module.name + ' sources JAR')
+                }
+            }
+
+            def factory = javax.xml.parsers.DocumentBuilderFactory.newInstance()
+            factory.setFeature('http://apache.org/xml/features/disallow-doctype-decl', true)
+            def pom = factory.newDocumentBuilder().parse(pomFile)
+            def xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath()
+            def coordinate = { String field -> xpath.evaluate('/project/' + field, pom) }
+            if (coordinate('groupId') != module.group || coordinate('artifactId') != module.name
+                    || coordinate('version') != module.version) {
+                throw new GradleException('Published coordinates mismatch for ' + module.name)
+            }
+
+            int dependencyCount = xpath.evaluate('count(/project/dependencies/dependency)', pom).toDouble().intValue()
+            if (module.name == 'logging-api') {
+                if (dependencyCount != 0) {
+                    throw new GradleException('API must have no published dependencies')
+                }
+            } else {
+                def dependency = { String field -> xpath.evaluate('/project/dependencies/dependency/' + field, pom) }
+                if (dependencyCount != 1 || dependency('groupId') != module.group
+                        || dependency('artifactId') != 'logging-api' || dependency('version') != module.version
+                        || dependency('scope') != 'compile') {
+                    throw new GradleException('Core POM must declare the same-version API as a compile dependency only')
+                }
+            }
+            println 'Verified ' + module.group + ':' + module.name + ':' + module.version +
+                    ' (' + binary.name + ', ' + source.name + ', ' + pomFile.name + ')'
+        }
     }
 }

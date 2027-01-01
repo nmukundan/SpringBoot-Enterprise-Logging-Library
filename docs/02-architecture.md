@@ -90,3 +90,18 @@ flowchart LR
 ```
 
 The core module depends on the API, not the reverse. Phase 2 introduces separate modules for integration and sample services. No runtime SLF4J/Log4j/Logback dependency is needed for either Phase 1 module.
+
+
+## Library distribution (Step 1.12)
+
+```mermaid
+flowchart LR
+    A[logging-api source] --> P[Gradle maven-publish]
+    C[logging-core source] --> P
+    P --> R[Maven repository: local or Artifactory]
+    R --> B[Independent microservice Gradle build]
+    B --> J[Core and API versioned JARs]
+    J --> S[One logging runtime per service process]
+```
+
+The independent consumer declares only the core coordinate; its generated Maven POM exports the API as a compile-scope dependency at the same version. Artifact distribution is a build-time process and is not part of the runtime log-delivery pipeline. Repository credentials are external; remote publishing is opt-in and not performed by regular builds. See [Step 1.12](15-phase-1.12-publishing-consumption.md).

@@ -12,8 +12,8 @@
 - [x] 1.8 — Secure data masking, MDC allowlist, bounded event fields and exception logging (merged; GitHub Actions passed).
 - [x] 1.9 — Size/time file rotation with bounded archive retention and runtime log-level updates (merged; build and tests confirmed by user).
 - [x] 1.10 — Failure isolation, per-destination metrics and bounded graceful shutdown (merged; build and shutdown demo confirmed by user).
-- [x] 1.11 — Thread safety, concurrency, performance and overload testing (implemented in this change; CI verification required).
-- [ ] 1.12 — Publish reusable JAR using Gradle maven-publish (Maven-format repository, including JFrog Artifactory); demonstrate consumption with a versioned dependency. Configure repository URL and credentials externally; no secrets in Git.
+- [x] 1.11 — Thread safety, concurrency, performance and overload testing (merged; build and tests confirmed by user).
+- [x] 1.12 — Publish versioned API/core JARs using Gradle maven-publish, inspect packaged artifacts and demonstrate consumption from a separate build (implemented in this change; CI verification required). Artifactory publishing and resolution are opt-in with external configuration; actual remote deployment requires an accessible repository and credentials and has not been performed.
 
 ## Phase 2 — Production-style Spring Boot integration
 

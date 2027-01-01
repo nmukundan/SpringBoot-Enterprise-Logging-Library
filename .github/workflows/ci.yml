@@ -28,3 +28,23 @@ jobs:
           name: logging-performance-smoke
           path: logging-core/build/reports/performance/
           retention-days: 7
+      - name: Publish and verify versioned Maven artifacts (local staging only)
+        run: ./gradlew --no-daemon -PlibraryVersion=0.1.0 verifyPublishedArtifacts
+      - name: Run independent consumer using only published Maven POMs
+        run: ./gradlew --no-daemon -p examples/published-consumer -PlibraryVersion=0.1.0 --refresh-dependencies clean run
+      - name: Verify default SNAPSHOT publication and independent consumption
+        run: |
+          ./gradlew --no-daemon verifyPublishedArtifacts
+          ./gradlew --no-daemon -p examples/published-consumer --refresh-dependencies clean run
+      - name: Verify Artifactory task graph without contacting a server
+        env:
+          ARTIFACTORY_URL: https://example.invalid/artifactory/maven-snapshots
+          ARTIFACTORY_USERNAME: synthetic-user
+          ARTIFACTORY_TOKEN: synthetic-not-a-secret
+        run: ./gradlew --no-daemon -PpublishToArtifactory=true publishArtifactory --dry-run
+      - name: Upload verified Maven repository
+        uses: actions/upload-artifact@v4
+        with:
+          name: logging-library-maven-repository
+          path: build/maven-repository/
+          retention-days: 7

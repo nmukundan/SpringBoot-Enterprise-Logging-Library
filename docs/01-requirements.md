@@ -19,7 +19,7 @@ One reusable Java library embedded as a JAR inside each service process, not a s
 | FR-09 | Rotation | File rotation by size/time with bounded retention | 1.9 |
 | FR-10 | Lifecycle | Isolate sink failures; drain on orderly shutdown up to a timeout; report remaining loss | 1.10 |
 | FR-11 | Runtime metrics | Queue occupancy, accepted/dropped events and sink failures | 1.7–1.11, 2.6 |
-| FR-12 | Packaging | Versioned JAR consumable independently of Spring; production-style starter for Spring Boot | 1.12, 2.2–2.4 |
+| FR-12 | Packaging | Versioned API/core JARs with Maven metadata; independent consumer resolves core and transitive API without Spring; optional Maven-format Artifactory publication; production-style starter in Phase 2 | 1.12, 2.2–2.4 |
 | FR-13 | Central collection | Consistent JSON to stdout and external log collector to centralized sink | 2.7–2.8 |
 | FR-14 | Distributed correlation | Propagate validated correlation/trace context across service boundaries | 2.5 |
 
